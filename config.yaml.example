@@ -1,4 +1,4 @@
-﻿# CustomerService v0.1.0 配置示例
+# CustomerService v0.1.0 配置示例
 service:
   name: customer-service-agent
   version: v0.1.0
@@ -9,6 +9,7 @@ llm:
   provider: fake
   model: fake-chat-model
   base_url: null
+  api_key_env: CUSTOMER_SERVICE_LLM_API_KEY
   timeout_seconds: 20
   max_retries: 2
 

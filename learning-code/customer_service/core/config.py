@@ -57,6 +57,7 @@ class LLMConfig(BaseModel):
     provider: str = "fake"
     model: str = "fake-chat-model"
     base_url: HttpUrl | None = None
+    api_key_env: str = "CUSTOMER_SERVICE_LLM_API_KEY"
     timeout_seconds: int = Field(default=20, ge=1)
     max_retries: int = Field(default=2, ge=0)
 
