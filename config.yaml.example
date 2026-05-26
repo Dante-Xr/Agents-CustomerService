@@ -1,0 +1,40 @@
+﻿# CustomerService v0.1.0 配置示例
+service:
+  name: customer-service-agent
+  version: v0.1.0
+  host: 0.0.0.0
+  port: 8001
+
+llm:
+  provider: fake
+  model: fake-chat-model
+  base_url: null
+  timeout_seconds: 20
+  max_retries: 2
+
+knowledge:
+  local_enabled: true
+  host_enabled: false
+  host_search_url: null
+
+templates:
+  default_locale: zh-CN
+  exact_reply_enabled: true
+
+security:
+  bearer_token_env: CUSTOMER_SERVICE_API_TOKEN
+  hmac_secret_env: CUSTOMER_SERVICE_HMAC_SECRET
+  allowlist_fields:
+    - tenant_id
+    - locale
+    - user_id
+    - product_id
+    - order_id
+    - order_status
+    - shipping_status
+  denylist_fields:
+    - password
+    - api_key
+    - payment_card
+    - access_token
+    - refresh_token

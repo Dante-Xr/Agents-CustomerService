@@ -1,0 +1,35 @@
+[project]
+name = "customer-service-agent"
+version = "0.1.0"
+description = "可插拔的电商独立站智能客服服务，基于 Python、FastAPI 和 LangChain 构建。"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "pyyaml>=6.0.1",
+    "langchain>=0.2.0",
+    "langchain-core>=0.2.0",
+    "langchain-openai>=0.1.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "httpx>=0.27.0",
+    "ruff>=0.4.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = ["learning-code"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
