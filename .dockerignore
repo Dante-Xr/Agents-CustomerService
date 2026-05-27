@@ -1,0 +1,30 @@
+# Git and local metadata
+.git/
+.gitignore
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Local environments and secrets
+.env
+.venv/
+venv/
+
+# Development-only content
+learning-code/
+doc/
+tests/
+
+# Build artifacts
+build/
+dist/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
