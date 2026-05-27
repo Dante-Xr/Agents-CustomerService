@@ -11,6 +11,8 @@
 from fastapi import FastAPI
 
 from src.customer_service import SERVICE_VERSION
+from src.customer_service.api.chat import build_chat_router
+from src.customer_service.service.customer_agent import CustomerAgent
 
 SERVICE_NAME = "customer-service-agent"
 
@@ -19,6 +21,8 @@ app = FastAPI(
     version=SERVICE_VERSION,
     description="可插拔的电商独立站智能客服服务。",
 )
+
+app.include_router(build_chat_router(CustomerAgent()))
 
 
 @app.get("/health", tags=["system"])
