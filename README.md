@@ -8,45 +8,127 @@
 
 ## 项目结构
 
-```text
+```
 CustomerService/
-├── app/                    # uvicorn app.main:app 入口
-├── src/customer_service/   # 生产代码
-├── learning-code/          # 学习镜像代码
-├── tests/                  # pytest 测试
-├── doc/                    # 项目文档
-├── Dockerfile              # Docker 镜像
-├── docker-compose.example.yml
+├── app/                          # uvicorn 入口，兼容 app.main:app
+├── src/customer_service/        # 生产代码
+│   ├── adapters/                 # 宿主站适配器
+│   ├── api/                      # Admin API 和 Chat API
+│   ├── core/                     # 核心配置和错误定义
+│   ├── knowledge/                # 本地知识库管理
+│   ├── llm/                      # 多模型工厂
+│   ├── rules/                    # 低 token 规则引擎
+│   ├── schemas/                  # Pydantic 数据模型
+│   ├── security/                 # 认证和脱敏
+│   ├── service/                  # 业务编排
+│   ├── templates/                # 回复模板
+│   └── main.py                  # FastAPI 应用
+├── tests/                        # pytest 测试
+├── doc/                          # 项目文档
+└── learning-code/                # 学习镜像代码（不参与生产）
 ```
 
 ## 快速开始
 
-环境准备：
+### 环境要求
+
+- Python 3.11+
+
+### 安装依赖
+
+```bash
+pip install -e .
+```
+
+### 配置
 
 ```bash
 cp .env.example .env
 cp config.yaml.example config.yaml
 ```
 
-安装依赖并启动：
+编辑 `.env` 配置模型 API key：
 
-```bash
-python -m pip install -e .[dev]
-uvicorn app.main:app --port 8001
+```env
+OPENAI_API_KEY=sk-xxx
+OPENAI_BASE_URL=https://api.openai.com/v1
 ```
 
-健康检查：
+### 启动服务
+
+```bash
+uvicorn app.main:app --port 8001 --reload
+```
+
+### 健康检查
 
 ```bash
 curl http://127.0.0.1:8001/health
 ```
 
-## Chat API
+响应：
+
+```json
+{
+  "service": "customer-service-agent",
+  "version": "v0.1.0",
+  "status": "ok"
+}
+```
+
+## 核心模块
+
+### Chat API
 
 ```bash
 curl -X POST http://127.0.0.1:8001/v1/chat \
   -H "Content-Type: application/json" \
-  -d '{"tenant_id":"tenant-a","message":"你好","context":{},"locale":"zh-CN"}'
+  -d '{
+    "tenant_id": "tenant-a",
+    "message": "你好",
+    "context": {},
+    "locale": "zh-CN"
+  }'
+```
+
+### 规则引擎 (rules/)
+
+低 token 规则引擎处理高频简单问题，避免不必要的 LLM 调用：
+
+- 问候语
+- 感谢语
+- 结束对话
+- 查订单（缺订单号、未登录）
+- 查物流（字段齐全时）
+- 商品信息查询
+
+### 知识库 (knowledge/)
+
+服务自身知识库，支持：
+
+- 创建、编辑、发布、归档知识条目
+- tenant 隔离
+- 关键词检索
+
+### 模板引擎 (templates/)
+
+参数化回复模板，减少 token 消耗：
+
+- `exact_reply`：字段齐全时直接返回
+- `guided_reply`：模板生成主内容
+- `fallback_reply`：无数据或异常时使用
+
+### 安全模块 (security/)
+
+- `auth`：服务间认证（bearer_token、hmac、jwt）
+- `field_policy`：字段 allowlist
+- `redaction`：敏感信息脱敏
+
+## 测试
+
+```bash
+pytest
+ruff check src tests
 ```
 
 ## Docker 部署
@@ -63,29 +145,34 @@ docker build -t customer-service-agent:v0.1.0 .
 docker run --rm -p 8001:8001 --env-file .env customer-service-agent:v0.1.0
 ```
 
-使用 compose 部署：
+使用 compose：
 
 ```bash
 docker compose -f docker-compose.example.yml up
 ```
 
-## 测试
+## 架构设计
 
-```bash
-python -m pytest -q
-ruff check src tests
+```
+商城前台 / 管理后台
+        │
+        v
+宿主站 API 网关（如 SoloSales /api/chat）
+        │
+        | 鉴权、权限校验、数据脱敏、上下文组装
+        v
+CustomerService FastAPI 服务
+        │
+        | 规则引擎 / 模板引擎 / 知识库检索 / LangChain
+        v
+模型供应商：OpenAI、Gemini、DeepSeek、GLM、MiniMax
 ```
 
-## 核心能力
-
-- `src/` 生产代码
-- `learning-code/` 学习镜像代码，不参与 Docker 构建
-- 多模型接入：OpenAI、Gemini、DeepSeek、GLM、MiniMax
-- 可插拔 Adapter：mock、http、solosales
+核心设计是**服务化隔离**。宿主站控制用户身份、订单权限和业务数据；CustomerService 只接收经过脱敏的最小上下文。
 
 ## SoloSales 集成
 
-SoloSales 保留 `/api/chat` 调用 Python CustomerService `/v1/chat`，并通过 `/api/ai/knowledge/search` 提供只读知识库。
+SoloSales 保留 `/api/chat` 作为前端入口，通过 `/api/ai/knowledge/search` 提供只读知识库。
 
 ## 许可证
 
