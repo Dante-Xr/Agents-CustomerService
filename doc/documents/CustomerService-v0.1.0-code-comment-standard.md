@@ -1,106 +1,39 @@
-﻿# CustomerService v0.1.0 代码注释规范
+# CustomerService v0.1.0 代码注释规范
 
-## 1. 规范目标
+## 目标
 
-本项目同时服务两个目标：
+本项目同时服务两个目的：提供可运行、可测试、可部署的 Python + LangChain 智能客服服务；同时作为学习项目，帮助理解 Python、FastAPI、LangChain、服务化接入和测试验收。
 
-1. 构建可运行、可测试、可部署的智能客服服务。
-2. 作为学习 Python、FastAPI、LangChain 的示范项目。
+项目采用“双代码交付”规范：`src/` 是运行版代码，`learning-code/` 是学习镜像代码。
 
-因此项目采用两份代码：
+## 运行版代码规范
 
-- `src/`：运行版源码。
-- `learning-code/`：学习镜像代码。
+运行版代码目录：`src/customer_service/`。
 
-两者逻辑必须一致，但注释密度不同。
+运行版代码是唯一参与 `pytest`、`ruff check src tests`、`uvicorn src.customer_service.main:app`、Docker build 和生产部署的源码。
 
-## 2. 运行版源码规范
+运行版代码要求：
 
-运行版源码位于 `src/customer_service/`，是唯一用于生产运行、测试和 Docker 打包的代码。
+- 每个 Python 文件顶部必须写中文文件头。
+- 文件头记录开发日期、版本号、关联任务和功能变化。
+- 函数内部只保留必要 docstring 和关键设计注释。
+- 不写大段教学说明，避免影响生产代码阅读。
+- 不记录 API key、token、用户隐私字段或宿主站敏感数据。
 
-### 文件头要求
+## 学习镜像代码规范
 
-每个运行版代码文件必须以中文文件头开头：
+学习镜像目录：`learning-code/customer_service/`。
 
-```python
-"""
-开发日期：2026-05-26
-版本号：v0.1.0
-关联任务：任务 3 - LLM 模型工厂
-功能变化：
-1. 新增统一模型创建入口。
-2. 支持 OpenAI、Gemini、DeepSeek、GLM、MiniMax 的 provider 配置。
-3. 为测试预留 fake LLM。
-"""
-```
+学习镜像的职责：和 `src/customer_service/` 保持同路径、同模块、同函数、同行为；为模块、类、函数补充详细中文解释；解释参数、返回值、异常、设计原因和调试入口；用于学习和阅读，不参与生产构建。
 
-### 注释要求
+学习镜像禁止作为 Docker 源码、pytest 默认测试目标、宿主站或 API 服务运行入口，也不能为了教学方便改变真实行为。
 
-- 必须写必要的中文 docstring。
-- 复杂逻辑需要中文注释说明设计原因。
-- 简单赋值、简单返回不需要机械解释。
-- 不写大段学习分析，避免影响运行版代码可读性。
+## 学习文档规范
 
-## 3. 学习镜像代码规范
+学习文档目录：`doc/documents/learning-notes/`。
 
-学习镜像位于 `learning-code/customer_service/`，与 `src/customer_service/` 保持同路径、同函数、同行为。
+每个阶段至少有一篇学习记录，命名格式如 `phase-01-project-scaffold.md`。学习记录至少包含：本阶段目标、本次完成内容、Python 知识点、FastAPI 或 LangChain 知识点、调试命令、常见错误、排查思路和验收结果。
 
-学习镜像不参与：
+## 注释边界
 
-- pytest。
-- Docker 构建。
-- 服务启动。
-- 生产部署。
-
-### 函数注释要求
-
-每个函数必须有详细中文 docstring：
-
-```python
-def create_chat_model(config: LLMConfig) -> BaseChatModel:
-    """
-    根据配置创建 LangChain 聊天模型实例。
-
-    学习说明：
-    这个函数体现了“工厂模式”：业务代码不直接关心具体模型供应商，
-    只把配置交给统一入口，由这里决定创建哪一种 ChatModel。
-
-    参数：
-        config: LLM 配置，包含 provider、model、api_key、base_url 等。
-
-    返回：
-        LangChain ChatModel 实例。
-
-    可能异常：
-        UnsupportedProviderError: provider 不在支持列表中。
-        ConfigurationError: 必需配置缺失。
-
-    调试建议：
-        如果模型初始化失败，优先检查 provider、base_url、API key 和模型名。
-    """
-```
-
-## 4. 学习文档规范
-
-学习文档位于 `doc/documents/learning-notes/`。
-
-每个开发阶段至少记录：
-
-- 本阶段实现了什么。
-- 本阶段涉及哪些 Python 知识点。
-- 本阶段涉及哪些 FastAPI 或 LangChain 知识点。
-- 使用了哪些调试命令。
-- 出现过哪些错误或可能出现哪些错误。
-- 如何通过日志和测试定位问题。
-- 下一阶段学习重点。
-
-## 5. 同步要求
-
-每次开发完成前必须检查：
-
-- `src/` 是否更新。
-- `learning-code/` 是否同步。
-- 运行版文件头是否更新日期、版本号和功能变化。
-- 学习镜像是否补充详细中文注释。
-- 学习文档是否记录本阶段调试和知识点。
-- 测试是否只引用 `src/`。
+运行版代码注释回答“为什么这样设计”。学习镜像代码注释回答“这段代码怎么学、怎么调、哪里容易错”。学习文档回答“这一阶段学到了什么、如何复现、如何排查”。
