@@ -12,9 +12,9 @@
 from fastapi.testclient import TestClient
 
 from src.customer_service.api.chat import create_chat_router
+from src.customer_service.main import app
 from src.customer_service.schemas.chat import AnswerMode
 from src.customer_service.service.customer_agent import CustomerAgent
-from src.customer_service.main import app
 
 
 class TimeoutLLM:
@@ -66,7 +66,12 @@ def test_empty_context_does_not_fabricate_order_or_refund_result() -> None:
     """上下文为空时不应该编造订单或退款结果。"""
     agent = CustomerAgent(llm=EchoLLM())
 
-    result = agent.chat(tenant_id="tenant-a", message="我的订单退款了吗", context={}, locale="zh-CN")
+    result = agent.chat(
+        tenant_id="tenant-a",
+        message="我的订单退款了吗",
+        context={},
+        locale="zh-CN",
+    )
 
     assert result.answer_mode == AnswerMode.RULE
     assert result.llm_used is False
@@ -79,7 +84,12 @@ def test_llm_timeout_returns_fallback() -> None:
     """LLM 超时时应该返回 fallback，不抛出内部异常。"""
     agent = CustomerAgent(llm=TimeoutLLM())
 
-    result = agent.chat(tenant_id="tenant-a", message="我想了解你们品牌理念", context={}, locale="zh-CN")
+    result = agent.chat(
+        tenant_id="tenant-a",
+        message="我想了解你们品牌理念",
+        context={},
+        locale="zh-CN",
+    )
 
     assert result.answer_mode == AnswerMode.FALLBACK
     assert result.llm_used is True

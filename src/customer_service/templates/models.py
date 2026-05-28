@@ -49,7 +49,7 @@ class ReplyTemplate(BaseModel):
     published_at: datetime | None = None
     archived_at: datetime | None = None
 
-    def publish(self) -> "ReplyTemplate":
+    def publish(self) -> ReplyTemplate:
         """返回发布后的模板。"""
         now = datetime.now(UTC)
         return self.model_copy(
@@ -61,7 +61,7 @@ class ReplyTemplate(BaseModel):
             }
         )
 
-    def archive(self) -> "ReplyTemplate":
+    def archive(self) -> ReplyTemplate:
         """返回归档后的模板。"""
         now = datetime.now(UTC)
         return self.model_copy(

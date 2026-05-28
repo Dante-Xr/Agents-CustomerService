@@ -15,7 +15,11 @@ from pydantic import BaseModel, Field
 
 from src.customer_service.security.field_policy import FieldPolicyError
 from src.customer_service.templates.models import ReplyTemplate, TemplateType
-from src.customer_service.templates.service import InMemoryTemplateRepository, TemplateNotFoundError, TemplateService
+from src.customer_service.templates.service import (
+    InMemoryTemplateRepository,
+    TemplateNotFoundError,
+    TemplateService,
+)
 
 router = APIRouter(prefix="/v1/admin/templates", tags=["admin-templates"])
 _service = TemplateService(

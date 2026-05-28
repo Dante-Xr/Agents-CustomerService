@@ -32,7 +32,12 @@ def create_hmac_signature(body: bytes, timestamp: str, secret: str) -> str:
     return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
 
 
-def verify_hmac_signature(body: bytes, timestamp: str | None, signature: str | None, secret: str) -> bool:
+def verify_hmac_signature(
+    body: bytes,
+    timestamp: str | None,
+    signature: str | None,
+    secret: str,
+) -> bool:
     """校验请求体 HMAC 签名。"""
     if not timestamp or not signature or not secret:
         return False

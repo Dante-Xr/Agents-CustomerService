@@ -42,4 +42,8 @@ class InMemoryKnowledgeRepository:
         return self._entries.get((tenant_id, entry_id))
 
     def list_by_tenant(self, tenant_id: str) -> list[KnowledgeEntry]:
-        return [entry for (entry_tenant_id, _), entry in self._entries.items() if entry_tenant_id == tenant_id]
+        return [
+            entry
+            for (entry_tenant_id, _), entry in self._entries.items()
+            if entry_tenant_id == tenant_id
+        ]

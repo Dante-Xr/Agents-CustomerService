@@ -15,7 +15,6 @@ import pytest
 from src.customer_service.core.config import load_config
 from src.customer_service.core.errors import ConfigError
 
-
 CONFIG_TEXT = """
 service:
   name: customer-service-agent

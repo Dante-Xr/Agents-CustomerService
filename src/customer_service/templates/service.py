@@ -15,7 +15,12 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from src.customer_service.security.field_policy import validate_template_fields
-from src.customer_service.templates.models import RenderedTemplate, ReplyTemplate, TemplateStatus, TemplateType
+from src.customer_service.templates.models import (
+    RenderedTemplate,
+    ReplyTemplate,
+    TemplateStatus,
+    TemplateType,
+)
 from src.customer_service.templates.renderer import extract_template_fields, render_template
 
 

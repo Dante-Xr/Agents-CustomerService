@@ -47,7 +47,14 @@ class CustomerAgent:
             )
 
         try:
-            llm_answer = self.llm.invoke(_build_llm_input(tenant_id=tenant_id, message=message, context=safe_context, locale=locale))
+            llm_answer = self.llm.invoke(
+                _build_llm_input(
+                    tenant_id=tenant_id,
+                    message=message,
+                    context=safe_context,
+                    locale=locale,
+                )
+            )
         except TimeoutError:
             return ChatAnswer(
                 answer="暂时无法生成完整回复，请稍后再试或联系人工客服。",
@@ -64,7 +71,13 @@ class CustomerAgent:
         )
 
 
-def _build_llm_input(*, tenant_id: str, message: str, context: Mapping[str, Any], locale: str) -> dict[str, Any]:
+def _build_llm_input(
+    *,
+    tenant_id: str,
+    message: str,
+    context: Mapping[str, Any],
+    locale: str,
+) -> dict[str, Any]:
     return {
         "tenant_id": tenant_id,
         "locale": locale,

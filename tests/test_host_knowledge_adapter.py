@@ -36,7 +36,11 @@ class FakeResponse:
 class FakeHttpClient:
     """测试用 HTTP client，记录请求参数并返回预置响应。"""
 
-    def __init__(self, response: FakeResponse | None = None, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        response: FakeResponse | None = None,
+        error: Exception | None = None,
+    ) -> None:
         self.response = response
         self.error = error
         self.calls: list[dict] = []
@@ -90,7 +94,9 @@ def test_host_adapter_returns_safe_error_when_token_is_rejected() -> None:
     adapter = SoloSalesKnowledgeAdapter(
         search_url="https://shop.example.com/api/ai/knowledge/search",
         service_token="bad-token",
-        http_client=FakeHttpClient(response=FakeResponse(401, {"success": False, "error": "unauthorized"})),
+        http_client=FakeHttpClient(
+            response=FakeResponse(401, {"success": False, "error": "unauthorized"})
+        ),
     )
 
     with pytest.raises(HostKnowledgeAuthError, match="unauthorized"):

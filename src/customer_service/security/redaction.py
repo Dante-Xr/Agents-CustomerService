@@ -15,8 +15,18 @@ _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]"),
     (re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)"), "[PHONE]"),
     (re.compile(r"(?:pay|pi|ch|txn)_[A-Za-z0-9_\-]{10,}"), "[PAYMENT_ID]"),
-    (re.compile(r"(?:sk|pk|api|key)[-_](?:live|test)?[-_A-Za-z0-9]{10,}", re.IGNORECASE), "[API_KEY]"),
-    (re.compile(r"[\u4e00-\u9fa5]{2,}(?:省|市|区|县|镇|街道|路|园)[\u4e00-\u9fa5A-Za-z0-9号栋单元室\-]{2,}"), "[ADDRESS]"),
+    (
+        re.compile(r"(?:sk|pk|api|key)[-_](?:live|test)?[-_A-Za-z0-9]{10,}", re.IGNORECASE),
+        "[API_KEY]",
+    ),
+    (
+        re.compile(
+            r"[\u4e00-\u9fa5]{2,}"
+            r"(?:\u7701|\u5e02|\u533a|\u53bf|\u9547|\u8857\u9053|\u8def|\u56ed)"
+            r"[\u4e00-\u9fa5A-Za-z0-9\u53f7\u680b\u5355\u5143\u5ba4\-]{2,}"
+        ),
+        "[ADDRESS]",
+    ),
 )
 
 

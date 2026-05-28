@@ -39,7 +39,7 @@ class KnowledgeEntry(BaseModel):
     published_at: datetime | None = None
     archived_at: datetime | None = None
 
-    def update(self, title: str, content: str, tags: list[str]) -> "KnowledgeEntry":
+    def update(self, title: str, content: str, tags: list[str]) -> KnowledgeEntry:
         """返回更新标题、正文和标签后的新条目。"""
         return self.model_copy(
             update={
@@ -50,7 +50,7 @@ class KnowledgeEntry(BaseModel):
             }
         )
 
-    def publish(self) -> "KnowledgeEntry":
+    def publish(self) -> KnowledgeEntry:
         """返回发布后的新条目。"""
         now = datetime.now(UTC)
         return self.model_copy(
@@ -62,7 +62,7 @@ class KnowledgeEntry(BaseModel):
             }
         )
 
-    def archive(self) -> "KnowledgeEntry":
+    def archive(self) -> KnowledgeEntry:
         """返回归档后的新条目。"""
         now = datetime.now(UTC)
         return self.model_copy(

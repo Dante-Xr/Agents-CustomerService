@@ -11,10 +11,10 @@
 
 import pytest
 
+from src.customer_service.security.field_policy import FieldPolicyError
 from src.customer_service.templates.models import TemplateStatus, TemplateType
 from src.customer_service.templates.renderer import render_template
 from src.customer_service.templates.service import InMemoryTemplateRepository, TemplateService
-from src.customer_service.security.field_policy import FieldPolicyError
 
 
 def create_service() -> TemplateService:
@@ -142,7 +142,11 @@ def test_locale_and_tenant_must_match_published_template() -> None:
 
 def test_render_template_replaces_double_brace_variables() -> None:
     """底层渲染器应该替换 {{ field }} 变量。"""
-    assert render_template("订单 {{ order_id }} 已{{ order_status }}", {"order_id": "A1001", "order_status": "发货"}) == "订单 A1001 已发货"
+    rendered = render_template(
+        "订单 {{ order_id }} 已{{ order_status }}",
+        {"order_id": "A1001", "order_status": "发货"},
+    )
+    assert rendered == "订单 A1001 已发货"
 
 
 def test_created_template_starts_as_draft() -> None:

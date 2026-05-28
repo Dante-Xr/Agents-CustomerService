@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import importlib
 import os
-from typing import Mapping
+from collections.abc import Mapping
 
 from src.customer_service.core.config import LLMConfig
 from src.customer_service.llm.base import FakeChatModel, LLMProviderError, ProviderSpec

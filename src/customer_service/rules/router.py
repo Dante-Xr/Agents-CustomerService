@@ -45,17 +45,43 @@ class RuleRouter:
 
         if _is_order_query(normalized):
             if context.get("is_logged_in") is False:
-                return RuleResult(intent=RuleIntent.LOGIN_REQUIRED, answer=login_required_reply(), llm_used=False)
+                return RuleResult(
+                    intent=RuleIntent.LOGIN_REQUIRED,
+                    answer=login_required_reply(),
+                    llm_used=False,
+                )
             if not context.get("order_id"):
-                return RuleResult(intent=RuleIntent.MISSING_ORDER_ID, answer=missing_order_id_reply(), llm_used=False)
+                return RuleResult(
+                    intent=RuleIntent.MISSING_ORDER_ID,
+                    answer=missing_order_id_reply(),
+                    llm_used=False,
+                )
             if context.get("order_status"):
-                return RuleResult(intent=RuleIntent.ORDER_STATUS, answer=order_status_reply(context), llm_used=False)
+                return RuleResult(
+                    intent=RuleIntent.ORDER_STATUS,
+                    answer=order_status_reply(context),
+                    llm_used=False,
+                )
 
-        if _is_shipping_query(normalized) and _has_fields(context, {"order_id", "shipping_status", "tracking_number"}):
-            return RuleResult(intent=RuleIntent.SHIPPING_STATUS, answer=shipping_status_reply(context), llm_used=False)
+        if _is_shipping_query(normalized) and _has_fields(
+            context,
+            {"order_id", "shipping_status", "tracking_number"},
+        ):
+            return RuleResult(
+                intent=RuleIntent.SHIPPING_STATUS,
+                answer=shipping_status_reply(context),
+                llm_used=False,
+            )
 
-        if _is_product_query(normalized) and _has_fields(context, {"product_name", "product_price", "stock_status"}):
-            return RuleResult(intent=RuleIntent.PRODUCT_INFO, answer=product_info_reply(context), llm_used=False)
+        if _is_product_query(normalized) and _has_fields(
+            context,
+            {"product_name", "product_price", "stock_status"},
+        ):
+            return RuleResult(
+                intent=RuleIntent.PRODUCT_INFO,
+                answer=product_info_reply(context),
+                llm_used=False,
+            )
 
         return RuleResult(intent=RuleIntent.LLM_REQUIRED, answer="", llm_used=True)
 
