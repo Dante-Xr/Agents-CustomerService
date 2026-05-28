@@ -42,7 +42,7 @@ python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001
 
 ## Docker 状态
 
-当前开发环境未安装 Docker CLI，因此真实 Docker build/run 尚未执行。
+当前已通过 winget 安装 Docker CLI（Docker.DockerCLI 29.5.2），但 Docker daemon 没有运行。Docker Desktop 自动安装在当前会话中超时，因此真实 Docker build/run 尚未通过。
 
 已完成的 Docker 相关内容：
 
@@ -56,6 +56,13 @@ python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001
 ```bash
 docker build -t customer-service-agent:v0.1.0 .
 docker run --rm -p 8001:8001 --env-file .env customer-service-agent:v0.1.0
+```
+
+Docker CLI 实际验证：
+
+```text
+Docker version 29.5.2, build 79eb04c
+failed to connect to the docker API at npipe:////./pipe/docker_engine
 ```
 
 ## 发布边界
