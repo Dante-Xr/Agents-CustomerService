@@ -106,8 +106,64 @@ class InMemoryConcurrencyLimiter:
         expired_keys = [key for key, token in self._llm_tokens.items() if token.expires_at <= now]
         for key in expired_keys:
             self._llm_tokens.pop(key, None)
-# 学习说明：v0.2.0 高并发结构
-# 这个学习镜像文件用于理解运行版代码，不作为生产部署来源。
-# async 表示 API 入口尽快返回；Redis 用于队列、状态、限流和结果共享。
-# 队列用于削峰和背压；worker 用于执行 LLM 慢任务；限流用于保护全局和租户级并发。
-# 调试建议：先跑对应 pytest，再看任务状态、队列长度、Redis 健康状态和 limiter snapshot。
+
+
+class RedisConcurrencyLimiter:
+    """Redis ??? LLM ????????"""
+
+    def __init__(
+        self,
+        *,
+        redis,
+        max_global_llm_concurrency: int,
+        max_tenant_llm_concurrency: int,
+        token_ttl_seconds: int,
+    ) -> None:
+        self.redis = redis
+        self.max_global_llm_concurrency = max_global_llm_concurrency
+        self.max_tenant_llm_concurrency = max_tenant_llm_concurrency
+        self.token_ttl_seconds = token_ttl_seconds
+
+    def acquire_llm(self, *, tenant_id: str, token_id: str) -> LimitDecision:
+        """?? Redis LLM ?????"""
+        key = self._token_key(tenant_id=tenant_id, token_id=token_id)
+        if self.redis.get(key) is not None:
+            return LimitDecision(allowed=True)
+
+        snapshot = self.snapshot()
+        if snapshot.global_llm_in_use >= self.max_global_llm_concurrency:
+            return LimitDecision(
+                allowed=False,
+                reason="global llm concurrency limit reached",
+            )
+        if snapshot.tenant_llm_in_use.get(tenant_id, 0) >= self.max_tenant_llm_concurrency:
+            return LimitDecision(
+                allowed=False,
+                reason="tenant llm concurrency limit reached",
+            )
+
+        self.redis.setex(key, self.token_ttl_seconds, tenant_id)
+        return LimitDecision(allowed=True)
+
+    def release_llm(self, *, tenant_id: str, token_id: str) -> None:
+        """?? Redis LLM ?????"""
+        self.redis.delete(self._token_key(tenant_id=tenant_id, token_id=token_id))
+
+    def snapshot(self) -> ConcurrencySnapshot:
+        """?? Redis ?????????"""
+        tenant_counts: dict[str, int] = {}
+        total = 0
+        for key in self.redis.scan_iter(match="cs:semaphore:tenant:*"):
+            total += 1
+            key_text = key.decode("utf-8") if isinstance(key, bytes) else str(key)
+            parts = key_text.split(":")
+            tenant_id = parts[3]
+            tenant_counts[tenant_id] = tenant_counts.get(tenant_id, 0) + 1
+        return ConcurrencySnapshot(
+            global_llm_in_use=total,
+            tenant_llm_in_use=tenant_counts,
+        )
+
+    @staticmethod
+    def _token_key(*, tenant_id: str, token_id: str) -> str:
+        return f"cs:semaphore:tenant:{tenant_id}:llm:{token_id}"

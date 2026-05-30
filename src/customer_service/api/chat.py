@@ -14,7 +14,12 @@ from typing import Protocol
 
 from fastapi import APIRouter, FastAPI
 
+from src.customer_service.concurrency.degradation import (
+    DegradationAction,
+    DegradationPolicy,
+)
 from src.customer_service.concurrency.queue import QueueStatus
+from src.customer_service.concurrency.redis_client import RedisHealth
 from src.customer_service.schemas.chat import AnswerMode, ChatAnswer, ChatRequest, ChatResponse
 from src.customer_service.service.customer_agent import CustomerAgent
 
@@ -33,21 +38,38 @@ class TaskQueue(Protocol):
         """把需要慢处理的聊天请求放入队列。"""
 
 
-def create_chat_router(agent: CustomerAgent | None = None, task_queue: TaskQueue | None = None):
+def create_chat_router(
+    agent: CustomerAgent | None = None,
+    task_queue: TaskQueue | None = None,
+    degradation_policy: DegradationPolicy | None = None,
+    redis_health: RedisHealth | None = None,
+):
     """创建包含 /v1/chat 的 FastAPI 应用，便于单独测试。"""
     app = FastAPI(title="CustomerService Chat API")
-    app.include_router(build_chat_router(agent or CustomerAgent(), task_queue=task_queue))
+    app.include_router(
+        build_chat_router(
+            agent or CustomerAgent(),
+            task_queue=task_queue,
+            degradation_policy=degradation_policy,
+            redis_health=redis_health,
+        )
+    )
     return app
 
 
-def build_chat_router(agent: CustomerAgent, task_queue: TaskQueue | None = None) -> APIRouter:
+def build_chat_router(
+    agent: CustomerAgent,
+    task_queue: TaskQueue | None = None,
+    degradation_policy: DegradationPolicy | None = None,
+    redis_health: RedisHealth | None = None,
+) -> APIRouter:
     """构建 Chat API router。"""
     router = APIRouter(prefix="/v1", tags=["chat"])
 
     @router.post("/chat", response_model=ChatResponse)
     async def chat(request: ChatRequest) -> ChatResponse:
         """处理客服聊天请求。"""
-        if task_queue is not None:
+        if task_queue is not None or degradation_policy is not None:
             rule_result = agent.route_rules(message=request.message, context=request.context)
             if not rule_result.llm_used:
                 return ChatResponse(
@@ -59,6 +81,23 @@ def build_chat_router(agent: CustomerAgent, task_queue: TaskQueue | None = None)
                         intent=rule_result.intent.value,
                     ),
                 )
+
+            if task_queue is None and degradation_policy is not None and redis_health is not None:
+                degradation = degradation_policy.decide(
+                    redis_health=redis_health,
+                    llm_required=True,
+                )
+                if degradation.action == DegradationAction.REJECT_SLOW_TASK:
+                    return ChatResponse(
+                        success=True,
+                        data=ChatAnswer(
+                            answer=degradation.fallback_answer or "?????????????",
+                            answer_mode=AnswerMode.FALLBACK,
+                            llm_used=False,
+                            intent=rule_result.intent.value,
+                            retry_after_seconds=degradation.retry_after_seconds,
+                        ),
+                    )
 
             decision = task_queue.enqueue(
                 tenant_id=request.tenant_id,

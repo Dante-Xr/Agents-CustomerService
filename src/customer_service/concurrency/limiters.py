@@ -106,3 +106,64 @@ class InMemoryConcurrencyLimiter:
         expired_keys = [key for key, token in self._llm_tokens.items() if token.expires_at <= now]
         for key in expired_keys:
             self._llm_tokens.pop(key, None)
+
+
+class RedisConcurrencyLimiter:
+    """Redis ??? LLM ????????"""
+
+    def __init__(
+        self,
+        *,
+        redis,
+        max_global_llm_concurrency: int,
+        max_tenant_llm_concurrency: int,
+        token_ttl_seconds: int,
+    ) -> None:
+        self.redis = redis
+        self.max_global_llm_concurrency = max_global_llm_concurrency
+        self.max_tenant_llm_concurrency = max_tenant_llm_concurrency
+        self.token_ttl_seconds = token_ttl_seconds
+
+    def acquire_llm(self, *, tenant_id: str, token_id: str) -> LimitDecision:
+        """?? Redis LLM ?????"""
+        key = self._token_key(tenant_id=tenant_id, token_id=token_id)
+        if self.redis.get(key) is not None:
+            return LimitDecision(allowed=True)
+
+        snapshot = self.snapshot()
+        if snapshot.global_llm_in_use >= self.max_global_llm_concurrency:
+            return LimitDecision(
+                allowed=False,
+                reason="global llm concurrency limit reached",
+            )
+        if snapshot.tenant_llm_in_use.get(tenant_id, 0) >= self.max_tenant_llm_concurrency:
+            return LimitDecision(
+                allowed=False,
+                reason="tenant llm concurrency limit reached",
+            )
+
+        self.redis.setex(key, self.token_ttl_seconds, tenant_id)
+        return LimitDecision(allowed=True)
+
+    def release_llm(self, *, tenant_id: str, token_id: str) -> None:
+        """?? Redis LLM ?????"""
+        self.redis.delete(self._token_key(tenant_id=tenant_id, token_id=token_id))
+
+    def snapshot(self) -> ConcurrencySnapshot:
+        """?? Redis ?????????"""
+        tenant_counts: dict[str, int] = {}
+        total = 0
+        for key in self.redis.scan_iter(match="cs:semaphore:tenant:*"):
+            total += 1
+            key_text = key.decode("utf-8") if isinstance(key, bytes) else str(key)
+            parts = key_text.split(":")
+            tenant_id = parts[3]
+            tenant_counts[tenant_id] = tenant_counts.get(tenant_id, 0) + 1
+        return ConcurrencySnapshot(
+            global_llm_in_use=total,
+            tenant_llm_in_use=tenant_counts,
+        )
+
+    @staticmethod
+    def _token_key(*, tenant_id: str, token_id: str) -> str:
+        return f"cs:semaphore:tenant:{tenant_id}:llm:{token_id}"

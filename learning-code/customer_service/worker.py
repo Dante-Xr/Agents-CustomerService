@@ -1,24 +1,86 @@
 """
 ?????2026-05-31
-????v0.2.0
-??????? 20 - ?? worker ????
+????v0.2.1
+?????Redis ???? - worker ?????
 ?????
-1. ?? worker ????????????????
-2. ?????? main??? Docker/Compose ???????
+1. ?? build_worker?????? RedisTaskQueue?RedisTaskStore ? RedisConcurrencyLimiter?
+2. ?? run_worker_loop????????? idle ? sleep?
+3. main() ???? worker ????????????
 """
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
+
+from src.customer_service.concurrency.limiters import RedisConcurrencyLimiter
+from src.customer_service.concurrency.queue import RedisTaskQueue
+from src.customer_service.concurrency.redis_client import create_redis_client
+from src.customer_service.concurrency.redis_store import RedisTaskStore
+from src.customer_service.concurrency.worker import TaskWorker, WorkerRunResult
+from src.customer_service.core.config import AppConfig, load_config
+from src.customer_service.service.customer_agent import CustomerAgent
+
+
+def build_worker(*, config: AppConfig, redis=None) -> TaskWorker:
+    """????? Redis-backed worker?"""
+    redis_object = redis
+    if redis_object is None:
+        redis_client = create_redis_client(
+            url=config.redis.url,
+            socket_timeout_seconds=config.redis.socket_timeout_seconds,
+        )
+        redis_object = redis_client.redis
+    if redis_object is None:
+        raise RuntimeError("Redis worker requires a configured Redis client")
+
+    store = RedisTaskStore(
+        redis=redis_object,
+        task_ttl_seconds=config.concurrency.task_ttl_seconds,
+    )
+    queue = RedisTaskQueue(
+        redis=redis_object,
+        store=store,
+        max_global_queue_size=config.concurrency.max_global_queue_size,
+        max_tenant_queue_size=config.concurrency.max_tenant_queue_size,
+    )
+    limiter = RedisConcurrencyLimiter(
+        redis=redis_object,
+        max_global_llm_concurrency=config.concurrency.max_global_llm_concurrency,
+        max_tenant_llm_concurrency=config.concurrency.max_tenant_llm_concurrency,
+        token_ttl_seconds=config.concurrency.task_ttl_seconds,
+    )
+    return TaskWorker(
+        queue=queue,
+        store=store,
+        agent=CustomerAgent(),
+        result_ttl_seconds=config.concurrency.result_ttl_seconds,
+        limiter=limiter,
+    )
+
+
+def run_worker_loop(
+    *,
+    worker: TaskWorker,
+    idle_sleep_seconds: float = 1.0,
+    stop_after: int | None = None,
+    sleep: Callable[[float], object] = time.sleep,
+) -> None:
+    """???? worker?stop_after ???????????"""
+    runs = 0
+    while stop_after is None or runs < stop_after:
+        result = worker.run_once()
+        runs += 1
+        if result == WorkerRunResult.IDLE:
+            sleep(idle_sleep_seconds)
+
 
 def main() -> None:
-    """worker ???????Redis worker ???????????"""
-    print("CustomerService worker entry is ready. Configure Redis queue before running loop.")
+    """worker CLI ???"""
+    config = load_config()
+    worker = build_worker(config=config)
+    run_worker_loop(worker=worker, idle_sleep_seconds=config.concurrency.dequeue_block_seconds)
 
 
 if __name__ == "__main__":
     main()
-# 学习说明：v0.2.0 高并发结构
-# 这个学习镜像文件用于理解运行版代码，不作为生产部署来源。
-# async 表示 API 入口尽快返回；Redis 用于队列、状态、限流和结果共享。
-# 队列用于削峰和背压；worker 用于执行 LLM 慢任务；限流用于保护全局和租户级并发。
-# 调试建议：先跑对应 pytest，再看任务状态、队列长度、Redis 健康状态和 limiter snapshot。
