@@ -39,3 +39,19 @@ security:
     - payment_card
     - access_token
     - refresh_token
+
+redis:
+  url_env: CUSTOMER_SERVICE_REDIS_URL
+  socket_timeout_seconds: 2
+  health_check_interval_seconds: 30
+
+concurrency:
+  mode: redis_queue
+  max_global_queue_size: 100000
+  max_tenant_queue_size: 5000
+  max_global_llm_concurrency: 100
+  max_tenant_llm_concurrency: 10
+  task_ttl_seconds: 3600
+  result_ttl_seconds: 3600
+  enqueue_timeout_ms: 100
+  dequeue_block_seconds: 2

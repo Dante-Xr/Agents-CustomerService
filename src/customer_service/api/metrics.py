@@ -1,0 +1,70 @@
+"""
+?????2026-05-31
+????v0.2.0
+??????? 22 - ??????????????
+?????
+1. ?? GET /v1/metrics/concurrency?
+2. ????????? LLM ??????? LLM ?????
+3. ???????????????????? Redis ???
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from src.customer_service.concurrency.limiters import ConcurrencySnapshot
+
+
+class QueueMetricsProvider(Protocol):
+    """??????????????"""
+
+    def queue_length(self) -> int:
+        """????????"""
+
+
+class LimiterMetricsProvider(Protocol):
+    """???????????????"""
+
+    def snapshot(self) -> ConcurrencySnapshot:
+        """?????????"""
+
+
+class ConcurrencyMetrics(BaseModel):
+    """?????????"""
+
+    queue_length: int
+    global_llm_in_use: int
+    tenant_llm_in_use: dict[str, int] = Field(default_factory=dict)
+
+
+class ConcurrencyMetricsResponse(BaseModel):
+    """???? API ?????"""
+
+    success: bool = True
+    data: ConcurrencyMetrics
+
+
+def build_metrics_router(
+    *,
+    queue: QueueMetricsProvider,
+    limiter: LimiterMetricsProvider,
+) -> APIRouter:
+    """?????? API router?"""
+    router = APIRouter(prefix="/v1", tags=["metrics"])
+
+    @router.get("/metrics/concurrency", response_model=ConcurrencyMetricsResponse)
+    async def get_concurrency_metrics() -> ConcurrencyMetricsResponse:
+        """??????? LLM ?????????"""
+        snapshot = limiter.snapshot()
+        return ConcurrencyMetricsResponse(
+            data=ConcurrencyMetrics(
+                queue_length=queue.queue_length(),
+                global_llm_in_use=snapshot.global_llm_in_use,
+                tenant_llm_in_use=snapshot.tenant_llm_in_use,
+            )
+        )
+
+    return router

@@ -1,11 +1,11 @@
 """
-开发日期：2026-05-26
-版本号：v0.1.0
-关联任务：阶段 2 - 配置系统
+开发日期：2026-05-30
+版本号：v0.2.0
+关联任务：阶段 15 - 增加并发配置模型
 功能变化：
-1. 新增配置文件读取测试。
-2. 新增必要服务 token 校验测试。
-3. 验证 LLM、knowledge、template、security 配置字段可读取。
+1. 增加 Redis 配置读取测试。
+2. 增加 concurrency 队列、租户、LLM 并发和 TTL 配置读取测试。
+3. 保留服务 token 缺失时启动失败测试。
 """
 
 from pathlib import Path
@@ -18,7 +18,7 @@ from src.customer_service.core.errors import ConfigError
 CONFIG_TEXT = """
 service:
   name: customer-service-agent
-  version: v0.1.0
+  version: v0.2.0
   host: 127.0.0.1
   port: 8001
 llm:
@@ -44,6 +44,20 @@ security:
   denylist_fields:
     - password
     - api_key
+redis:
+  url_env: CUSTOMER_SERVICE_REDIS_URL
+  socket_timeout_seconds: 2
+  health_check_interval_seconds: 30
+concurrency:
+  mode: redis_queue
+  max_global_queue_size: 100000
+  max_tenant_queue_size: 5000
+  max_global_llm_concurrency: 100
+  max_tenant_llm_concurrency: 10
+  task_ttl_seconds: 3600
+  result_ttl_seconds: 3600
+  enqueue_timeout_ms: 100
+  dequeue_block_seconds: 2
 """
 
 
@@ -55,12 +69,13 @@ def write_config(tmp_path: Path) -> Path:
 
 
 def test_load_config_reads_llm_knowledge_template_and_security(tmp_path: Path) -> None:
-    """配置系统应该能读取模型、知识库、模板和安全字段。"""
+    """配置系统应能读取模型、知识库、模板和安全字段。"""
     config = load_config(
         config_file=write_config(tmp_path),
         environ={
             "CUSTOMER_SERVICE_API_TOKEN": "service-token",
             "CUSTOMER_SERVICE_HMAC_SECRET": "hmac-secret",
+            "CUSTOMER_SERVICE_REDIS_URL": "redis://127.0.0.1:6379/0",
         },
     )
 
@@ -73,6 +88,46 @@ def test_load_config_reads_llm_knowledge_template_and_security(tmp_path: Path) -
     assert config.templates.default_locale == "zh-CN"
     assert "order_id" in config.security.allowlist_fields
     assert "api_key" in config.security.denylist_fields
+
+
+def test_load_config_reads_redis_and_concurrency_settings(tmp_path: Path) -> None:
+    """配置系统应能读取 Redis 和高并发安全阈值。"""
+    config = load_config(
+        config_file=write_config(tmp_path),
+        environ={
+            "CUSTOMER_SERVICE_API_TOKEN": "service-token",
+            "CUSTOMER_SERVICE_HMAC_SECRET": "hmac-secret",
+            "CUSTOMER_SERVICE_REDIS_URL": "redis://127.0.0.1:6379/0",
+        },
+    )
+
+    assert config.redis.url_env == "CUSTOMER_SERVICE_REDIS_URL"
+    assert config.redis.url == "redis://127.0.0.1:6379/0"
+    assert config.redis.socket_timeout_seconds == 2
+    assert config.redis.health_check_interval_seconds == 30
+    assert config.concurrency.mode == "redis_queue"
+    assert config.concurrency.max_global_queue_size == 100000
+    assert config.concurrency.max_tenant_queue_size == 5000
+    assert config.concurrency.max_global_llm_concurrency == 100
+    assert config.concurrency.max_tenant_llm_concurrency == 10
+    assert config.concurrency.task_ttl_seconds == 3600
+    assert config.concurrency.result_ttl_seconds == 3600
+    assert config.concurrency.enqueue_timeout_ms == 100
+    assert config.concurrency.dequeue_block_seconds == 2
+
+
+def test_load_config_uses_safe_defaults_when_redis_url_is_missing(tmp_path: Path) -> None:
+    """缺少 Redis URL 时配置仍可加载，并进入 disabled 模式。"""
+    config = load_config(
+        config_file=write_config(tmp_path),
+        environ={
+            "CUSTOMER_SERVICE_API_TOKEN": "service-token",
+            "CUSTOMER_SERVICE_HMAC_SECRET": "hmac-secret",
+        },
+    )
+
+    assert config.redis.url is None
+    assert config.concurrency.mode == "disabled"
 
 
 def test_load_config_fails_when_required_service_tokens_are_missing(tmp_path: Path) -> None:

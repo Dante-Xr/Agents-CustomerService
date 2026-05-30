@@ -1,13 +1,11 @@
 """
-开发日期：2026-05-26
-版本号：v0.1.0
-关联任务：阶段 2 - 配置系统
+开发日期：2026-05-30
+版本号：v0.2.0
+关联任务：阶段 15 - 增加并发配置模型
 功能变化：
-1. 新增 YAML 配置文件读取。
-2. 新增 .env 文件读取和环境变量合并。
-3. 新增服务间认证 token 必填校验。
-4. 新增 LLM、knowledge、templates、security 配置模型。
-5. 兼容 UTF-8 BOM 配置文件读取。
+1. 新增 RedisConfig，用于读取 Redis URL 环境变量名和连接超时配置。
+2. 新增 ConcurrencyConfig，用于读取队列、租户、LLM 并发和 TTL 阈值。
+3. 缺少 Redis URL 时自动进入 disabled 模式，避免误以为队列可用。
 """
 
 from __future__ import annotations
@@ -69,6 +67,29 @@ class SecurityConfig(BaseModel):
     denylist_fields: list[str] = Field(default_factory=list)
 
 
+class RedisConfig(BaseModel):
+    """Redis 连接配置。"""
+
+    url_env: str = "CUSTOMER_SERVICE_REDIS_URL"
+    url: str | None = None
+    socket_timeout_seconds: int = Field(default=2, ge=1)
+    health_check_interval_seconds: int = Field(default=30, ge=1)
+
+
+class ConcurrencyConfig(BaseModel):
+    """高并发队列和执行阈值配置。"""
+
+    mode: str = "disabled"
+    max_global_queue_size: int = Field(default=100000, ge=1)
+    max_tenant_queue_size: int = Field(default=5000, ge=1)
+    max_global_llm_concurrency: int = Field(default=100, ge=1)
+    max_tenant_llm_concurrency: int = Field(default=10, ge=1)
+    task_ttl_seconds: int = Field(default=3600, ge=1)
+    result_ttl_seconds: int = Field(default=3600, ge=1)
+    enqueue_timeout_ms: int = Field(default=100, ge=1)
+    dequeue_block_seconds: int = Field(default=2, ge=1)
+
+
 class AppConfig(BaseModel):
     """CustomerService Agent 总配置。"""
 
@@ -77,6 +98,8 @@ class AppConfig(BaseModel):
     knowledge: KnowledgeConfig = Field(default_factory=KnowledgeConfig)
     templates: TemplateConfig = Field(default_factory=TemplateConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
+    redis: RedisConfig = Field(default_factory=RedisConfig)
+    concurrency: ConcurrencyConfig = Field(default_factory=ConcurrencyConfig)
     service_token: str
     hmac_secret: str
 
@@ -91,6 +114,8 @@ def load_config(
     resolved_config_file = _resolve_config_file(config_file=config_file, env_values=env_values)
     raw_config = _read_config_file(resolved_config_file)
     security = SecurityConfig.model_validate(raw_config.get("security", {}))
+    redis = _build_redis_config(raw_config=raw_config, env_values=env_values)
+    concurrency = _build_concurrency_config(raw_config=raw_config, redis=redis)
     service_token = _require_env_value(env_values, security.bearer_token_env)
     hmac_secret = _require_env_value(env_values, security.hmac_secret_env)
 
@@ -98,10 +123,33 @@ def load_config(
         {
             **raw_config,
             "security": security.model_dump(),
+            "redis": redis.model_dump(),
+            "concurrency": concurrency.model_dump(),
             "service_token": service_token,
             "hmac_secret": hmac_secret,
         }
     )
+
+
+def _build_redis_config(
+    *,
+    raw_config: Mapping[str, Any],
+    env_values: Mapping[str, str],
+) -> RedisConfig:
+    redis = RedisConfig.model_validate(raw_config.get("redis", {}))
+    redis_url = env_values.get(redis.url_env)
+    return redis.model_copy(update={"url": redis_url.strip() if redis_url else None})
+
+
+def _build_concurrency_config(
+    *,
+    raw_config: Mapping[str, Any],
+    redis: RedisConfig,
+) -> ConcurrencyConfig:
+    concurrency = ConcurrencyConfig.model_validate(raw_config.get("concurrency", {}))
+    if redis.url is None:
+        return concurrency.model_copy(update={"mode": "disabled"})
+    return concurrency
 
 
 def _merged_environment(

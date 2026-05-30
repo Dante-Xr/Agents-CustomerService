@@ -108,3 +108,29 @@ def test_custom_chat_router_can_use_injected_agent() -> None:
     assert response.status_code == 200
     assert response.json()["data"]["answer_mode"] == AnswerMode.LLM.value
     assert response.json()["data"]["llm_used"] is True
+
+
+def test_chat_api_queues_llm_required_request_when_queue_is_injected() -> None:
+    """???????? LLM ??????????? task_id?"""
+    from src.customer_service.concurrency.queue import InMemoryTaskQueue
+    from src.customer_service.concurrency.task_store import InMemoryTaskStore
+
+    queue = InMemoryTaskQueue(
+        store=InMemoryTaskStore(),
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+    client = TestClient(create_chat_router(CustomerAgent(llm=TimeoutLLM()), task_queue=queue))
+
+    response = client.post(
+        "/v1/chat",
+        json={"tenant_id": "tenant-a", "message": "????", "context": {}, "locale": "zh-CN"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["success"] is True
+    assert payload["data"]["answer_mode"] == "queued"
+    assert payload["data"]["llm_used"] is False
+    assert payload["data"]["task_id"].startswith("task_")
+    assert payload["data"]["queue_position"] == 1

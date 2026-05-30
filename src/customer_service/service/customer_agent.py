@@ -1,12 +1,11 @@
 """
-开发日期：2026-05-27
-版本号：v0.1.0
-关联任务：阶段 9 - Chat API
+开发日期：2026-05-30
+版本号：v0.2.0
+关联任务：阶段 19 - 将 Chat API 改造为 async 入口
 功能变化：
-1. 新增 CustomerAgent 主编排服务。
-2. 串联低 token 规则引擎和 LLM fallback。
-3. 上下文不足时优先规则追问，避免编造订单或退款结果。
-4. LLM 超时时返回安全 fallback。
+1. 新增 route_rules 方法，供 API 层在入队前执行低成本规则预判。
+2. 保留 chat 同步编排行为，未注入队列时兼容 v0.1.0。
+3. LLM 超时时仍返回安全 fallback。
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.customer_service.llm.base import FakeChatModel
-from src.customer_service.rules.intents import RuleIntent
+from src.customer_service.rules.intents import RuleIntent, RuleResult
 from src.customer_service.rules.router import RuleRouter
 from src.customer_service.schemas.chat import AnswerMode, ChatAnswer
 
@@ -27,6 +26,10 @@ class CustomerAgent:
         self.llm = llm or FakeChatModel(model="fake-chat-model")
         self.rule_router = rule_router or RuleRouter()
 
+    def route_rules(self, *, message: str, context: Mapping[str, Any] | None = None) -> RuleResult:
+        """只执行低 token 规则路由，不调用 LLM。"""
+        return self.rule_router.route(message=message, context=dict(context or {}))
+
     def chat(
         self,
         *,
@@ -37,7 +40,7 @@ class CustomerAgent:
     ) -> ChatAnswer:
         """处理单轮客服对话。"""
         safe_context = dict(context or {})
-        rule_result = self.rule_router.route(message=message, context=safe_context)
+        rule_result = self.route_rules(message=message, context=safe_context)
         if rule_result.intent != RuleIntent.LLM_REQUIRED:
             return ChatAnswer(
                 answer=rule_result.answer,

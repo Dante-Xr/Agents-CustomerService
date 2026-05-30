@@ -57,7 +57,7 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 ### 启动服务
 
 ```bash
-uvicorn app.main:app --port 8001 --reload
+python -m uvicorn src.customer_service.main:app --port 8001 --reload
 ```
 
 ### 健康检查
@@ -148,7 +148,7 @@ docker run --rm -p 8001:8001 --env-file .env customer-service-agent:v0.1.0
 使用 compose：
 
 ```bash
-docker compose -f docker-compose.example.yml up
+docker compose -f docker-compose.example.yml up --build
 ```
 
 ## 架构设计
