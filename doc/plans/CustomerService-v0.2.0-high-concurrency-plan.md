@@ -48,3 +48,7 @@ API 服务负责快速处理请求、执行低成本规则直答、创建任务�
 ## 5. v0.3.0 预留方向
 
 v0.3.0 或后续版本再引入云原生全套，包括 API Gateway、K8s、多副本、HPA、Prometheus、Grafana、集中日志、分布式链路追踪和生产级压测。v0.2.0 的 Redis key、任务状态和指标接口应为这些能力预留兼容空间。
+
+## 8. 当前实现状态（2026-05-31）
+
+v0.2.0 当前完成了高并发基础结构和本地可测试语义，但尚未完成生产级 Redis 队列/状态/限流集成。详见 `doc/documents/CustomerService-v0.2.0-development-audit.md`。
