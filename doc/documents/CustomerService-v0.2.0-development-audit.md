@@ -8,7 +8,7 @@
 
 当前 v0.2.0 的核心功能开发已完成：高并发基础结构、Redis-backed queue/store/limiter、主应用装配、worker 长循环入口和降级策略生产路径均已落地并有自动化测试覆盖。
 
-剩余不是代码功能缺口，而是运行环境验收缺口：Docker daemon build/run、真实 Redis server 集成测试、Docker Compose 级联动测试尚未执行。
+剩余不是代码功能缺口，而是运行环境验收缺口：Docker daemon build/run、真实 Redis server 集成测试实机执行、Docker Compose 级联动测试尚未执行。真实 Redis integration 测试框架已补齐，当前环境缺少 `redis` Python 包且 Redis server 未运行，所以该测试在普通回归中会 skip。
 
 ## 已完成能力
 
@@ -24,7 +24,7 @@
 | 项目 | 当前状态 | 后续动作 |
 | --- | --- | --- |
 | Docker build/run | 未执行 | Docker daemon 可用后运行 docker build 和 docker compose smoke test |
-| 真实 Redis 集成测试 | 未执行 | 启动 Redis 后添加/运行 integration marker 测试 |
+| 真实 Redis 集成测试 | 测试框架已完成，实机执行未完成 | 安装项目依赖并启动 Redis 后运行 `python -m pytest -q -m integration` |
 | Compose 联动 | 未执行 | 验证 redis/api/worker 三服务共同启动和任务流转 |
 
 ## 最新验证命令
