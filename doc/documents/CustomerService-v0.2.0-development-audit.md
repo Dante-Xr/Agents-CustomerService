@@ -36,3 +36,15 @@ python -m pytest -q tests/test_app_factory.py tests/test_worker_entry.py tests/t
 python -m ruff check src/customer_service/api/chat.py src/customer_service/main.py src/customer_service/worker.py src/customer_service/concurrency tests/test_app_factory.py tests/test_worker_entry.py tests/test_redis_backed_concurrency.py
 结果：通过
 ```
+
+## v0.2.1 非 Docker 本机启动审计补充
+
+本轮补齐了非 Docker 本机启动方案，结论如下：
+
+- Docker 是可选部署方式，不再作为本机学习和开发的硬性前置条件。
+- 本机开发推荐使用 Python + 本机 Redis：API 入口为 `python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload`，worker 入口为 `python -m src.customer_service.worker`。
+- 已新增 `scripts/dev/check_redis.ps1`、`scripts/dev/start_api.ps1`、`scripts/dev/start_worker.ps1`、`scripts/dev/start_local_dev.ps1`、`scripts/dev/smoke_chat.ps1`。
+- 已新增 `doc/documents/CustomerService-v0.2.1-local-dev-without-docker.md`，用于解释启动顺序、常见错误和 Docker 边界。
+- 真实 Redis 集成测试仍需要 Redis server 可用；Docker Compose 联动测试只在 Docker daemon 可用时执行。
+
+因此，当前剩余 Docker daemon 验收调整为“可选部署验收”，不再阻塞后续本机功能开发。

@@ -131,6 +131,60 @@ pytest
 ruff check src tests
 ```
 
+## 非 Docker 本机启动
+
+本项目从 v0.2.1 开始补齐本机 Python + 本机 Redis 的开发启动方式。Docker 是可选部署方式，不是本机开发必需条件。
+
+适用顺序建议：
+
+1. 学习/开发：使用非 Docker 本机启动。
+2. 集成验收：使用本机 Redis，或只用 Docker 启动 Redis。
+3. 部署演练：使用 Docker Compose。
+4. 生产部署：可选择 Linux systemd、Windows 服务、Docker Compose 或云平台。
+
+前置条件：
+
+- Python 3.11+。
+- 已执行 `pip install -e .`。
+- Redis server 已启动在 `127.0.0.1:6379`。
+- `redis-cli` 或兼容 CLI 可用。
+
+启动步骤：
+
+```powershell
+copy .env.example .env
+copy config.yaml.example config.yaml
+.\scripts\dev\check_redis.ps1
+.\scripts\dev\start_api.ps1
+.\scripts\dev\start_worker.ps1
+```
+
+API 生产入口统一为：
+
+```powershell
+python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload
+```
+
+worker 入口统一为：
+
+```powershell
+python -m src.customer_service.worker
+```
+
+也可以使用一键本机开发脚本：
+
+```powershell
+.\scripts\dev\start_local_dev.ps1
+```
+
+冒烟测试：
+
+```powershell
+.\scripts\dev\smoke_chat.ps1
+```
+
+详细说明见 `doc/documents/CustomerService-v0.2.1-local-dev-without-docker.md`。
+
 ## Docker 部署
 
 构建镜像：
