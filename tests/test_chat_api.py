@@ -1,12 +1,13 @@
-"""
-开发日期：2026-05-27
-版本号：v0.1.0
-关联任务：阶段 9 - Chat API
+﻿"""
+开发日期：2026-06-02
+版本号：v0.2.2
+关联任务：v0.2.2 综合测试适配
 功能变化：
-1. 新增 POST /v1/chat 标准响应测试。
-2. 新增规则命中时不调用 LLM 测试。
-3. 新增上下文为空时不编造订单或退款结果测试。
-4. 新增 LLM 超时时 fallback 测试。
+1. POST /v1/chat 标准响应测试。
+2. 规则命中时不调用 LLM 测试。
+3. 上下文为空时不编造订单或退款结果测试。
+4. LLM 超时时 fallback 测试。
+5. v0.2.2: 适配认证基线，测试携带 Bearer Token。
 """
 
 from fastapi.testclient import TestClient
@@ -15,6 +16,9 @@ from src.customer_service.api.chat import create_chat_router
 from src.customer_service.main import app
 from src.customer_service.schemas.chat import AnswerMode
 from src.customer_service.service.customer_agent import CustomerAgent
+
+# v0.2.2: 本地开发默认 token
+AUTH_HEADERS = {"Authorization": "Bearer local-dev-token"}
 
 
 class TimeoutLLM:
@@ -34,12 +38,13 @@ class EchoLLM:
 
 
 def test_chat_api_returns_standard_structure() -> None:
-    """POST /v1/chat 应该返回标准响应结构。"""
+    """POST /v1/chat 应该返回标准响应结构，v0.2.2 需要 Bearer Token。"""
     client = TestClient(app)
 
     response = client.post(
         "/v1/chat",
         json={"tenant_id": "tenant-a", "message": "你好", "context": {}, "locale": "zh-CN"},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 200
@@ -97,12 +102,15 @@ def test_llm_timeout_returns_fallback() -> None:
 
 
 def test_custom_chat_router_can_use_injected_agent() -> None:
-    """Chat router 应该支持注入 agent，便于测试和后续依赖替换。"""
-    client = TestClient(create_chat_router(CustomerAgent(llm=EchoLLM())))
+    """Chat router 应该支持注入 agent，便于测试和后续依赖替换。v0.2.2: 需要 Bearer Token。"""
+    router_app = create_chat_router(CustomerAgent(llm=EchoLLM()))
+    router_app.state.service_token = AUTH_HEADERS["Authorization"].split(" ")[1]
+    client = TestClient(router_app)
 
     response = client.post(
         "/v1/chat",
         json={"tenant_id": "tenant-a", "message": "品牌理念", "context": {}, "locale": "zh-CN"},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 200
@@ -111,7 +119,7 @@ def test_custom_chat_router_can_use_injected_agent() -> None:
 
 
 def test_chat_api_queues_llm_required_request_when_queue_is_injected() -> None:
-    """???????? LLM ??????????? task_id?"""
+    """注入队列后需要 LLM 的请求应返回 queued 状态和 task_id。v0.2.2: 需要 Bearer Token。"""
     from src.customer_service.concurrency.queue import InMemoryTaskQueue
     from src.customer_service.concurrency.task_store import InMemoryTaskStore
 
@@ -120,11 +128,14 @@ def test_chat_api_queues_llm_required_request_when_queue_is_injected() -> None:
         max_global_queue_size=10,
         max_tenant_queue_size=5,
     )
-    client = TestClient(create_chat_router(CustomerAgent(llm=TimeoutLLM()), task_queue=queue))
+    router_app = create_chat_router(CustomerAgent(llm=TimeoutLLM()), task_queue=queue)
+    router_app.state.service_token = AUTH_HEADERS["Authorization"].split(" ")[1]
+    client = TestClient(router_app)
 
     response = client.post(
         "/v1/chat",
-        json={"tenant_id": "tenant-a", "message": "????", "context": {}, "locale": "zh-CN"},
+        json={"tenant_id": "tenant-a", "message": "品牌理念", "context": {}, "locale": "zh-CN"},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 200

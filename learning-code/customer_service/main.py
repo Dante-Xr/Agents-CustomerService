@@ -1,16 +1,18 @@
-"""
-?????2026-05-31
-????v0.2.1
-?????Redis ???? - ?????
-?????
-1. ?? create_app ?????????? FastAPI ???
-2. redis_queue ????? Chat?Tasks?Metrics ????? Redis queue/store/limiter?
-3. /health ?? redis_status????????? Redis ???
+﻿"""
+开发日期：2026-06-02
+版本号：v0.2.2
+关联任务：v0.2.2 M2 - API 认证基线 / M6 - 实时健康检查
+功能变化：
+1. 新增 create_app 工厂函数用于构建 FastAPI 应用。
+2. redis_queue 启用时注入 Chat、Tasks、Metrics 路由和 Redis queue/store/limiter。
+3. /health 含 redis_status，兼容 Docker 健康检查。
+4. v0.2.2: 新增 app.state 存储认证配置，供 require_auth dependency 使用。
+5. v0.2.2: 新增 /live 和 /ready 端点。
 """
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 
 from src.customer_service import SERVICE_VERSION
 from src.customer_service.api.chat import build_chat_router
@@ -32,7 +34,7 @@ SERVICE_NAME = "customer-service-agent"
 
 
 def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
-    """?? CustomerService FastAPI ???"""
+    """构建 CustomerService FastAPI 应用。"""
     resolved_config = config or _default_disabled_config()
     redis_client = _build_redis_client(config=resolved_config, redis=redis)
     redis_health = redis_client.health()
@@ -40,8 +42,12 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
     app = FastAPI(
         title="CustomerService Agent",
         version=SERVICE_VERSION,
-        description="????????????????",
+        description="多租户客服对话代理。",
     )
+
+    # v0.2.2: 将认证配置写入 app.state，供 require_auth dependency 读取
+    app.state.service_token = resolved_config.service_token
+    app.state.hmac_secret = resolved_config.hmac_secret
 
     agent = CustomerAgent()
     if _redis_queue_enabled(config=resolved_config, redis_client=redis_client):
@@ -76,13 +82,38 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
         app.include_router(build_chat_router(agent))
 
     @app.get("/health", tags=["system"])
-    def health_check() -> dict[str, str]:
-        """???????????????Docker ?????????"""
+    def health_check() -> dict:
+        """综合健康检查端点，兼容 Docker 健康检查。"""
         return {
             "service": SERVICE_NAME,
             "version": SERVICE_VERSION,
             "status": "ok",
             "redis_status": redis_health.status.value,
+        }
+
+    # v0.2.2: /live — 只表示进程存活，不依赖外部服务
+    @app.get("/live", tags=["system"])
+    def live_check() -> dict:
+        """存活检查（liveness）：只验证进程是否仍在运行。"""
+        return {
+            "service": SERVICE_NAME,
+            "version": SERVICE_VERSION,
+            "alive": True,
+        }
+
+    # v0.2.2: /ready — 实时检查 Redis 和关键依赖是否就绪
+    @app.get("/ready", tags=["system"])
+    def ready_check(response: Response) -> dict:
+        """就绪检查（readiness）：实时检查 Redis 等关键依赖是否可用。"""
+        current_health = redis_client.health()
+        ready_status = current_health.status == RedisHealthStatus.AVAILABLE
+        if not ready_status:
+            response.status_code = 503
+        return {
+            "service": SERVICE_NAME,
+            "version": SERVICE_VERSION,
+            "ready": str(ready_status).lower(),
+            "redis_status": current_health.status.value,
         }
 
     return app

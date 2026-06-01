@@ -1,12 +1,14 @@
-"""
-?????2026-05-31
-????v0.2.0
-??????? 20 - ?? worker ??????? 25 - ?????????
-?????
-1. ?? TaskWorker???????????? LLM?
-2. ?????? succeeded ? result?
-3. ?????? timeout??????? failed ?????????
-4. ???? LLM ?? limiter??????????????????
+﻿"""
+开发日期：2026-06-02
+版本号：v0.2.2
+关联任务：v0.2.2 M7 - Worker 可靠消费
+功能变化：
+1. TaskWorker 负责消费者逻辑，调度 LLM 任务执行。
+2. 执行成功记录 succeeded 和 result。
+3. 执行超时记录 timeout，执行失败记录 failed，错误信息不泄露敏感内容。
+4. 通过 LLM limiter 限制并发，超出上限时重新排队。
+5. v0.2.2 M7: 执行前重新读取任务状态，已取消任务跳过。
+6. v0.2.2 M7: 顶层异常不导致任务静默丢失，支持重试和死信队列。
 """
 
 from __future__ import annotations
@@ -22,27 +24,32 @@ from src.customer_service.service.customer_agent import CustomerAgent
 
 
 class WorkerRunResult(StrEnum):
-    """worker ???????"""
+    """worker 单次运行结果枚举。"""
 
     IDLE = "idle"
     PROCESSED = "processed"
     TIMEOUT = "timeout"
     FAILED = "failed"
     RATE_LIMITED = "rate_limited"
+    CANCELLED = "cancelled"  # M7: 发现任务已被取消
+    DEAD_LETTERED = "dead_lettered"  # M7: 超过最大重试次数
 
 
 class TaskQueue(Protocol):
-    """worker ????????"""
+    """worker 需要的队列接口。"""
 
     def dequeue(self) -> ChatTask | None:
-        """??????????"""
+        """从队列取出任务。"""
 
     def requeue_front(self, task: ChatTask) -> None:
-        """????????"""
+        """将任务放回队首。"""
 
 
 class TaskWorker:
-    """??? worker??????????????"""
+    """消费者 worker，负责执行队列中的 LLM 任务。
+
+    v0.2.2 M7: 支持已取消任务跳过、重试和死信队列。
+    """
 
     def __init__(
         self,
@@ -60,10 +67,18 @@ class TaskWorker:
         self.limiter = limiter
 
     def run_once(self) -> WorkerRunResult:
-        """????????????????????????? worker?"""
+        """消费一个任务并执行，供外层 worker 循环调用。"""
         task = self.queue.dequeue()
         if task is None:
             return WorkerRunResult.IDLE
+
+        # M7: 执行前重新读取任务状态，检查是否已被取消
+        current_task = self.store.get_task(tenant_id=task.tenant_id, task_id=task.id)
+        if current_task is not None and current_task.status == TaskStatus.CANCELLED:
+            # 任务已被取消，确认并从 processing queue 移除
+            if hasattr(self.queue, 'ack'):
+                self.queue.ack(task)
+            return WorkerRunResult.CANCELLED
 
         token_acquired = False
         if self.limiter is not None:
@@ -89,21 +104,11 @@ class TaskWorker:
                 }
             )
         except TimeoutError:
-            self.store.update_task_status(
-                tenant_id=task.tenant_id,
-                task_id=task.id,
-                status=TaskStatus.TIMEOUT,
-                error="llm timeout",
-            )
-            return WorkerRunResult.TIMEOUT
+            return self._handle_failure(task, TaskStatus.TIMEOUT, "llm timeout", token_acquired)
         except Exception:
-            self.store.update_task_status(
-                tenant_id=task.tenant_id,
-                task_id=task.id,
-                status=TaskStatus.FAILED,
-                error="worker execution failed",
+            return self._handle_failure(
+                task, TaskStatus.FAILED, "worker execution failed", token_acquired
             )
-            return WorkerRunResult.FAILED
         finally:
             if token_acquired and self.limiter is not None:
                 self.limiter.release_llm(tenant_id=task.tenant_id, token_id=task.id)
@@ -114,7 +119,40 @@ class TaskWorker:
             result=TaskResult(answer=str(answer), llm_used=True, answer_mode="llm"),
             ttl_seconds=self.result_ttl_seconds,
         )
+
+        # M7: 确认任务完成
+        if hasattr(self.queue, 'ack'):
+            self.queue.ack(task)
+
         return WorkerRunResult.PROCESSED
+
+    def _handle_failure(
+        self,
+        task: ChatTask,
+        status: TaskStatus,
+        error: str,
+        token_acquired: bool,
+    ) -> WorkerRunResult:
+        """M7: 处理任务失败，决定重试还是移入死信队列。"""
+        self.store.update_task_status(
+            tenant_id=task.tenant_id,
+            task_id=task.id,
+            status=status,
+            error=error,
+        )
+
+        # 释放 LLM token
+        if token_acquired and self.limiter is not None:
+            self.limiter.release_llm(tenant_id=task.tenant_id, token_id=task.id)
+
+        # M7: 根据重试次数决定重试或移入死信队列
+        if hasattr(self.queue, 'retry_or_dead_letter'):
+            result = self.queue.retry_or_dead_letter(task)
+            if result == "dead_lettered":
+                return WorkerRunResult.DEAD_LETTERED
+
+        # 降级：不支持重试的队列，直接返回失败
+        return WorkerRunResult.FAILED if status == TaskStatus.FAILED else WorkerRunResult.TIMEOUT
 
 
 def build_in_memory_worker(
@@ -125,7 +163,7 @@ def build_in_memory_worker(
     result_ttl_seconds: int = 3600,
     limiter: InMemoryConcurrencyLimiter | None = None,
 ) -> TaskWorker:
-    """?????? worker???????????"""
+    """构建基于内存队列的 worker，用于测试场景。"""
     return TaskWorker(
         queue=queue,
         store=store,
@@ -133,8 +171,3 @@ def build_in_memory_worker(
         result_ttl_seconds=result_ttl_seconds,
         limiter=limiter,
     )
-# 学习说明：v0.2.0 高并发结构
-# 这个学习镜像文件用于理解运行版代码，不作为生产部署来源。
-# async 表示 API 入口尽快返回；Redis 用于队列、状态、限流和结果共享。
-# 队列用于削峰和背压；worker 用于执行 LLM 慢任务；限流用于保护全局和租户级并发。
-# 调试建议：先跑对应 pytest，再看任务状态、队列长度、Redis 健康状态和 limiter snapshot。

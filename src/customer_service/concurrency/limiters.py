@@ -1,11 +1,11 @@
-"""
-?????2026-05-31
-????v0.2.0
-??????? 21 - ??????????????
-?????
-1. ?? LLM ????????????
-2. ???? LLM ?????? LLM ??????
-3. ?? TTL ??????? release ???????????
+﻿"""
+开发日期：2026-06-02
+版本号：v0.2.2
+关联任务：v0.2.2 M5 - LLM 并发限制器
+功能变化：
+1. 新增 LLM 并发的获取和释放接口。
+2. 支持全局和租户两个层级的 LLM 并发限制。
+3. 通过 TTL 超时自动释放，release 操作保持幂等。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class LimitDecision:
-    """?????????"""
+    """并发限制决策结果。"""
 
     allowed: bool
     reason: str | None = None
@@ -25,7 +25,7 @@ class LimitDecision:
 
 @dataclass(frozen=True)
 class ConcurrencySnapshot:
-    """???????????"""
+    """并发度实时快照。"""
 
     global_llm_in_use: int
     tenant_llm_in_use: dict[str, int]
@@ -33,7 +33,7 @@ class ConcurrencySnapshot:
 
 @dataclass(frozen=True)
 class _Token:
-    """???????"""
+    """LLM 并发令牌。"""
 
     tenant_id: str
     token_id: str
@@ -41,7 +41,7 @@ class _Token:
 
 
 class InMemoryConcurrencyLimiter:
-    """?????????? Redis ?????????????"""
+    """基于内存的并发限制器，无需 Redis 即可测试。"""
 
     def __init__(
         self,
@@ -58,7 +58,7 @@ class InMemoryConcurrencyLimiter:
         self._llm_tokens: dict[tuple[str, str], _Token] = {}
 
     def acquire_llm(self, *, tenant_id: str, token_id: str) -> LimitDecision:
-        """???? LLM ??????????????????"""
+        """获取 LLM 并发令牌，超出上限时拒绝。"""
         self._prune_expired_tokens()
         key = (tenant_id, token_id)
         if key in self._llm_tokens:
@@ -84,11 +84,11 @@ class InMemoryConcurrencyLimiter:
         return LimitDecision(allowed=True)
 
     def release_llm(self, *, tenant_id: str, token_id: str) -> None:
-        """?? LLM ????????????????"""
+        """释放 LLM 并发令牌（幂等操作）。"""
         self._llm_tokens.pop((tenant_id, token_id), None)
 
     def snapshot(self) -> ConcurrencySnapshot:
-        """??????????????????????"""
+        """返回当前并发度快照，含全局和各租户的令牌数。"""
         self._prune_expired_tokens()
         tenant_counts: dict[str, int] = {}
         for token in self._llm_tokens.values():
@@ -109,7 +109,7 @@ class InMemoryConcurrencyLimiter:
 
 
 class RedisConcurrencyLimiter:
-    """Redis ??? LLM ????????"""
+    """Redis 支持的 LLM 并发限制器。"""
 
     def __init__(
         self,
@@ -125,7 +125,7 @@ class RedisConcurrencyLimiter:
         self.token_ttl_seconds = token_ttl_seconds
 
     def acquire_llm(self, *, tenant_id: str, token_id: str) -> LimitDecision:
-        """?? Redis LLM ?????"""
+        """通过 Redis 获取 LLM 并发令牌。"""
         key = self._token_key(tenant_id=tenant_id, token_id=token_id)
         if self.redis.get(key) is not None:
             return LimitDecision(allowed=True)
@@ -146,11 +146,11 @@ class RedisConcurrencyLimiter:
         return LimitDecision(allowed=True)
 
     def release_llm(self, *, tenant_id: str, token_id: str) -> None:
-        """?? Redis LLM ?????"""
+        """释放 Redis LLM 并发令牌。"""
         self.redis.delete(self._token_key(tenant_id=tenant_id, token_id=token_id))
 
     def snapshot(self) -> ConcurrencySnapshot:
-        """?? Redis ?????????"""
+        """扫描 Redis 获取并发度快照。"""
         tenant_counts: dict[str, int] = {}
         total = 0
         for key in self.redis.scan_iter(match="cs:semaphore:tenant:*"):

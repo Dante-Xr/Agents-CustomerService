@@ -1,0 +1,113 @@
+﻿"""
+开发日期：2026-06-02
+版本号：v0.2.2
+关联任务：v0.2.2 M2 - API 认证基线 / M3 - SecurityContext + tenant 绑定
+功能变化：
+1. 新增 SecurityContext 数据模型，包含 tenant_id、subject、roles、auth_scheme。
+2. 新增 require_auth FastAPI dependency，统一校验公开 API 的认证状态。
+3. 支持 Bearer Token 和 X-Signature 两种认证方式。
+4. 未认证请求返回 401，tenant 不匹配返回 403。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from fastapi import Header, HTTPException, Request
+
+from src.customer_service.security.auth import verify_bearer_token
+
+
+@dataclass(frozen=True)
+class SecurityContext:
+    """认证上下文，由认证 dependency 解析后注入到路由处理函数。
+
+    至少包含：
+    - tenant_id: 从认证凭据中解析出的租户标识。
+    - subject: 认证主体标识（如 service account、user id）。
+    - roles: 角色列表（如 admin、service），为后续扩展预留。
+    - auth_scheme: 使用的认证方式（bearer_token、hmac）。
+    """
+
+    tenant_id: str
+    subject: str = "anonymous"
+    roles: list[str] = field(default_factory=list)
+    auth_scheme: str = "none"
+
+
+# 公开 API 列表，用于认证检查
+_PUBLIC_API_PREFIXES = (
+    "/v1/chat",
+    "/v1/tasks/",
+    "/v1/metrics/concurrency",
+)
+
+
+def _is_public_api(path: str) -> bool:
+    """判断请求路径是否为需要认证的公开 API。"""
+    return any(path.startswith(prefix) for prefix in _PUBLIC_API_PREFIXES)
+
+
+async def require_auth(
+    request: Request,
+    authorization: str | None = Header(default=None, description="Bearer <token>"),
+    x_signature: str | None = Header(default=None, alias="X-Signature"),
+    x_timestamp: str | None = Header(default=None, alias="X-Timestamp"),
+) -> SecurityContext:
+    """FastAPI dependency：校验请求认证状态并返回 SecurityContext。
+
+    对于公开 API 路径，未认证请求返回 401。
+    对于非公开 API 路径（如 /health），跳过认证。
+    """
+    # 非公开 API 跳过认证
+    if not _is_public_api(request.url.path):
+        return SecurityContext(tenant_id="", subject="internal", auth_scheme="none")
+
+    # 尝试 Bearer Token 认证
+
+    # 从 app.state 读取配置，若无则使用默认值
+    service_token = ""
+    try:
+        service_token = request.app.state.service_token
+    except (AttributeError, LookupError):
+        pass
+
+    if authorization and service_token:
+        if verify_bearer_token(authorization, service_token):
+            # Bearer Token 认证成功，tenant_id 从 query 或 body 中获取
+            # 注意：这里只做认证，tenant 绑定在 M3 中由路由内部校验
+            return SecurityContext(
+                tenant_id="",  # 由路由后续校验
+                subject="service-account",
+                roles=["service"],
+                auth_scheme="bearer_token",
+            )
+
+    # 尝试 HMAC 签名认证
+    if x_signature and x_timestamp:
+        from src.customer_service.security.auth import verify_hmac_signature
+
+        try:
+            body = await request.body()
+        except Exception:
+            body = b""
+
+        try:
+            hmac_secret = request.app.state.hmac_secret
+        except (AttributeError, LookupError):
+            hmac_secret = ""
+
+        if hmac_secret and verify_hmac_signature(body, x_timestamp, x_signature, hmac_secret):
+            return SecurityContext(
+                tenant_id="",
+                subject="hmac-verified",
+                roles=["service"],
+                auth_scheme="hmac",
+            )
+
+    # 认证失败 — 不泄露 token、签名内容或内部配置
+    raise HTTPException(
+        status_code=401,
+        detail="Unauthorized",
+        headers={"WWW-Authenticate": "Bearer"},
+    )

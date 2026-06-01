@@ -1,8 +1,8 @@
-# CustomerService 学习记录索引
+﻿# CustomerService 学习记录索引
 
 ## 阅读方式
 
-建议按阶段顺序阅读学习记录。每个阶段对应一次功能建设或质量验收，重点记录“做了什么、为什么这样做、如何调试”。
+建议按阶段顺序阅读学习记录。每个阶段对应一次功能建设或质量验收，重点记录"做了什么、为什么这样做、如何调试"。
 
 ## 阶段索引
 
@@ -18,6 +18,14 @@
 10. `phase-10-solosales-integration.md`：SoloSales 接入、安全代理、宿主站上下文。
 11. `phase-11-docker-packaging.md`：Dockerfile、Compose、容器启动说明。
 12. `phase-12-test-acceptance.md`：pytest、ruff、健康检查、Docker 环境检查。
+13. `phase-14-high-concurrency-architecture.md`：高并发架构、Redis 队列、worker、限流器。
+14. `phase-15-real-redis-integration.md`：真实 Redis 集成、RedisClient、健康检查。
+15. `phase-16-api-authentication.md`：**v0.2.2 新增** — API 认证基线、FastAPI Depends、Bearer Token。
+16. `phase-17-security-context.md`：**v0.2.2 新增** — SecurityContext、多租户认证边界、tenant 绑定。
+17. `phase-18-idempotency-key-hash.md`：**v0.2.2 新增** — 幂等键 SHA-256 hash 化、PII 防护。
+18. `phase-19-redis-atomicity.md`：**v0.2.2 新增** — Redis Lua 脚本原子入队、并发安全。
+19. `phase-20-health-checks.md`：**v0.2.2 新增** — /live 与 /ready 健康检查拆分。
+20. `phase-21-worker-reliable-consumption.md`：**v0.2.2 新增** — Worker 可靠消费、processing queue、retry、DLQ。
 
 ## 每篇学习记录应包含什么
 
@@ -32,7 +40,7 @@ python -m pytest -q tests/test_chat_api.py
 python -m uvicorn src.customer_service.main:app --port 8001
 ```
 
-健康检查：`curl http://127.0.0.1:8001/health`。
+健康检查：`curl http://127.0.0.1:8001/health`、`/live`、`/ready`。
 
 Docker 环境检查：
 

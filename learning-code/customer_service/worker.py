@@ -1,11 +1,11 @@
-"""
-?????2026-05-31
-????v0.2.1
-?????Redis ???? - worker ?????
-?????
-1. ?? build_worker?????? RedisTaskQueue?RedisTaskStore ? RedisConcurrencyLimiter?
-2. ?? run_worker_loop????????? idle ? sleep?
-3. main() ???? worker ????????????
+﻿"""
+开发日期：2026-06-02
+版本号：v0.2.2
+关联任务：v0.2.2 M7 - Worker 可靠消费
+功能变化：
+1. 新增 build_worker 使用 RedisTaskQueue、RedisTaskStore 和 RedisConcurrencyLimiter。
+2. 新增 run_worker_loop 轮询 worker，idle 时 sleep。
+3. main() 为 worker CLI 入口，读取配置后启动轮询。
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from src.customer_service.service.customer_agent import CustomerAgent
 
 
 def build_worker(*, config: AppConfig, redis=None) -> TaskWorker:
-    """????? Redis-backed worker?"""
+    """根据配置构建 Redis-backed worker。"""
     redis_object = redis
     if redis_object is None:
         redis_client = create_redis_client(
@@ -66,7 +66,7 @@ def run_worker_loop(
     stop_after: int | None = None,
     sleep: Callable[[float], object] = time.sleep,
 ) -> None:
-    """???? worker?stop_after ???????????"""
+    """运行 worker 轮询，stop_after 用于测试时限制运行次数。"""
     runs = 0
     while stop_after is None or runs < stop_after:
         result = worker.run_once()
@@ -76,7 +76,7 @@ def run_worker_loop(
 
 
 def main() -> None:
-    """worker CLI ???"""
+    """worker CLI 入口。"""
     config = load_config()
     worker = build_worker(config=config)
     run_worker_loop(worker=worker, idle_sleep_seconds=config.concurrency.dequeue_block_seconds)

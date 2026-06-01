@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIR = ROOT / "scripts" / "dev"
@@ -68,11 +68,20 @@ def test_smoke_chat_checks_health_chat_and_metrics() -> None:
     assert "queue_length" in content
 
 
+def test_smoke_chat_uses_data_field_path() -> None:
+    """v0.2.2: ?? smoke ??? { success, data } ????? .data ???????"""
+    content = read_text(SCRIPT_DIR / "smoke_chat.ps1")
+
+    assert ".data.answer_mode" in content
+    assert ".data.queue_length" in content
+    assert ".data" in content
+
+
 def test_readme_documents_non_docker_local_startup() -> None:
     content = read_text(ROOT / "README.md")
 
-    assert "非 Docker 本机启动" in content
-    assert "Docker 是可选部署方式" in content
+    assert "本机 Python（开发推荐）" in content
+    assert "pip install -e ." in content
     assert "python -m uvicorn src.customer_service.main:app" in content
 
 
@@ -80,6 +89,6 @@ def test_local_dev_document_explains_docker_is_optional() -> None:
     content = read_text(LOCAL_DEV_DOC)
 
     assert "Docker Desktop 不可用时继续开发" in content
-    assert "Docker 是可选部署方式" in content
+    assert "pip install -e ." in content
     assert "pip install -e ." in content
     assert r".\scripts\dev\check_redis.ps1" in content

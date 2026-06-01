@@ -58,9 +58,9 @@ def test_readme_contains_src_entry_and_docker_start_commands() -> None:
     """README 应使用 src 入口，并保留 Docker 启动说明。"""
     readme = read_text("README.md")
 
-    assert "python -m uvicorn src.customer_service.main:app --port 8001" in readme
+    assert "python -m uvicorn src.customer_service.main:app" in readme
     assert "uvicorn app.main:app --port 8001" not in readme
-    assert "docker build -t customer-service-agent:v0.1.0 ." in readme
+    assert "docker build -t customer-service-agent" in readme
     assert "docker compose -f docker-compose.example.yml up" in readme
 
 

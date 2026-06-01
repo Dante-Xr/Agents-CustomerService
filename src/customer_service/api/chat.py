@@ -1,18 +1,19 @@
-"""
+﻿"""
 开发日期：2026-05-30
-版本号：v0.2.0
-关联任务：阶段 19 - 将 Chat API 改造为 async 入口
+版本号：v0.2.2
+关联任务：v0.2.2 M2 - API 认证基线 / M3 - tenant 绑定
 功能变化：
 1. POST /v1/chat 改为 async 路由。
 2. 支持注入任务队列，需要 LLM 的请求可返回 queued。
 3. 未注入队列时保持 v0.1.0 同步 Agent 行为。
+4. v0.2.2: 接入认证 dependency (require_auth)，tenant 由认证上下文校验。
 """
 
 from __future__ import annotations
 
 from typing import Protocol
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 
 from src.customer_service.concurrency.degradation import (
     DegradationAction,
@@ -21,6 +22,8 @@ from src.customer_service.concurrency.degradation import (
 from src.customer_service.concurrency.queue import QueueStatus
 from src.customer_service.concurrency.redis_client import RedisHealth
 from src.customer_service.schemas.chat import AnswerMode, ChatAnswer, ChatRequest, ChatResponse
+from src.customer_service.security.context import SecurityContext, require_auth
+from src.customer_service.security.idempotency import make_idempotency_key
 from src.customer_service.service.customer_agent import CustomerAgent
 
 
@@ -63,12 +66,30 @@ def build_chat_router(
     degradation_policy: DegradationPolicy | None = None,
     redis_health: RedisHealth | None = None,
 ) -> APIRouter:
-    """构建 Chat API router。"""
-    router = APIRouter(prefix="/v1", tags=["chat"])
+    """构建 Chat API router，接入认证 dependency 和 tenant 校验。"""
+    router = APIRouter(
+        prefix="/v1",
+        tags=["chat"],
+        dependencies=[Depends(require_auth)],  # v0.2.2: 公开 API 默认需要认证
+    )
 
     @router.post("/chat", response_model=ChatResponse)
-    async def chat(request: ChatRequest) -> ChatResponse:
-        """处理客服聊天请求。"""
+    async def chat(
+        request: ChatRequest,
+        ctx: SecurityContext = Depends(require_auth),  # noqa: B008
+    ) -> ChatResponse:
+        """处理客服聊天请求。
+
+        认证后校验请求 tenant 与认证 tenant 一致（M3 实现）。
+        """
+        # v0.2.2 M3: tenant 绑定校验
+        # 若认证上下文中包含 tenant_id，校验与请求体的 tenant 一致
+        if ctx.tenant_id and ctx.tenant_id != request.tenant_id:
+            raise HTTPException(
+                status_code=403,
+                detail="tenant mismatch",
+            )
+
         if task_queue is not None or degradation_policy is not None:
             rule_result = agent.route_rules(message=request.message, context=request.context)
             if not rule_result.llm_used:
@@ -91,7 +112,7 @@ def build_chat_router(
                     return ChatResponse(
                         success=True,
                         data=ChatAnswer(
-                            answer=degradation.fallback_answer or "?????????????",
+                            answer=degradation.fallback_answer or "系统繁忙，请稍后重试。",
                             answer_mode=AnswerMode.FALLBACK,
                             llm_used=False,
                             intent=rule_result.intent.value,
@@ -103,7 +124,11 @@ def build_chat_router(
                 tenant_id=request.tenant_id,
                 message=request.message,
                 context={**request.context, "locale": request.locale},
-                idempotency_key=f"{request.tenant_id}:{request.message}:{request.locale}",
+                idempotency_key=make_idempotency_key(
+                    tenant_id=request.tenant_id,
+                    message=request.message,
+                    locale=request.locale,
+                ),
             )
             if decision.status == QueueStatus.REJECTED:
                 return ChatResponse(
