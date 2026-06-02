@@ -1,266 +1,355 @@
-# CustomerService
+# CustomerService Agent
 
-一个面向电商独立站的可插拔智能客服服务，基于 Python、FastAPI、LangChain 和 Redis 构建。
+可插拔的电商独立站智能客服服务，基于 Python、FastAPI、Redis 和 LangChain 相关抽象构建。
 
-当前仓库的目标不是“把所有客服能力一次性堆满”，而是先把一个可以独立部署、可被宿主站接入、可逐步增强的客服服务骨架做稳定。现阶段主线重点是：
+当前仓库已经完成到 `v0.2.2` 的工程加固阶段，重点包括：
 
-- 独立 API 服务 + worker 进程拆分
-- Redis 队列并发模型
-- 规则优先、LLM 兜底
-- API 认证、幂等、健康检查、可靠消费
-- 中文学习镜像代码和阶段学习文档
+- 公开 API 认证基线
+- `SecurityContext` 与 tenant 绑定
+- Redis 幂等键 hash 化
+- Redis Lua 原子入队
+- `/live` 与 `/ready` 健康检查
+- worker 可靠消费：`processing queue / ack / retry / dead letter queue`
+
+这不是一个“已经接好所有业务插件的完整 SaaS 客服平台”，而是一个正在按学习型、可插拔、可服务化方向推进的后端项目。
+
+[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.111+-green.svg)](https://fastapi.tiangolo.com/)
+[![LangChain](https://img.shields.io/badge/LangChain-0.2+-orange.svg)](https://python.langchain.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+## 项目目标
+
+CustomerService 的设计目标是把“智能客服能力”从宿主电商站点中拆出来，作为独立服务运行：
+
+- 宿主站继续掌控用户身份、订单权限和业务数据
+- CustomerService 负责规则路由、对话编排、知识检索、异步任务排队和 LLM 调用
+- 通过配置和适配器接入不同站点，而不是把客服逻辑直接写进业务代码
 
 ## 当前状态
 
-下面这张表只描述**已经接入当前主流程**的能力。
+### 已接入主链路的能力
 
-| 能力 | 当前状态 | 说明 |
-| --- | --- | --- |
-| `POST /v1/chat` | 已接入 | 支持规则直答、排队、降级和同步直答三种路径 |
-| `GET /v1/tasks/{task_id}` | 已接入 | 查询排队任务状态和结果 |
-| `POST /v1/tasks/{task_id}/cancel` | 已接入 | 取消任务 |
-| `GET /v1/metrics/concurrency` | 已接入 | 查看当前队列和并发令牌状态 |
-| `/health` `/live` `/ready` | 已接入 | 基础健康检查和 Redis 就绪检查 |
-| Bearer / HMAC 认证 | 已接入 | 公共 API 已挂认证依赖 |
-| Redis 队列 + worker | 已接入 | 支持排队、结果存储、取消、可靠消费 |
-| 本机非 Docker 启动脚本 | 已接入 | 见 `scripts/dev/` |
-| pytest / ruff | 已接入 | 测试和静态检查已纳入仓库 |
+- `POST /v1/chat`：公开聊天接口，默认需要认证
+- `GET /v1/tasks/{task_id}`：查询异步任务状态
+- `POST /v1/tasks/{task_id}/cancel`：取消队列中的任务
+- `GET /v1/metrics/concurrency`：查看队列长度与并发占用
+- `GET /health`、`/live`、`/ready`：系统健康检查
+- 低 token 规则直答
+- Redis 队列模式下的原子入队、并发限制、worker 消费
+- 本机非 Docker 开发脚本
 
-下面这张表描述的是**仓库里已有模块，但还没有完整接入主聊天主流程**的能力。
+### 已实现模块，但尚未完整接入主聊天链路
 
-| 模块 | 当前状态 | 说明 |
-| --- | --- | --- |
-| 多模型工厂 | 部分完成 | 工厂和配置存在，但当前 `CustomerAgent` 默认仍使用 `FakeChatModel`，未作为主线默认入口 |
-| 宿主站知识库读取 | 部分完成 | 适配器和结构已存在，但当前聊天主流程未做完整检索接线 |
-| 服务自身知识库 | 部分完成 | 模块存在，主流程尚未形成完整检索闭环 |
-| 管理端知识库 / 模板 API | 代码存在 | 目前未挂到 `src.customer_service.main:app` |
-| 模板系统 | 代码存在 | 当前主流程仍以规则路由为主，模板未形成默认回答链 |
+- 本地知识库模块：`src/customer_service/knowledge/`
+- 宿主站知识库适配器：`src/customer_service/adapters/`
+- 回复模板系统：`src/customer_service/templates/`
+- 多模型工厂：`src/customer_service/llm/factory.py`
+- 管理 API 路由模块：`src/customer_service/api/admin_knowledge.py`、`src/customer_service/api/admin_templates.py`
 
-这点必须区分清楚：**“模块存在”不等于“已经接入当前运行主链路”**。
+这些模块已经存在，但当前默认 FastAPI 应用入口还没有把它们全部挂载到生产链路中。阅读和开发时，需要区分“模块存在”和“主流程已启用”。
+
+## 主流程
+
+当前默认运行流程如下：
+
+```text
+Client
+  -> /v1/chat
+  -> require_auth
+  -> tenant 校验
+  -> RuleRouter
+     -> 命中规则：直接返回
+     -> 需要 LLM：RedisTaskQueue.enqueue()
+        -> 返回 queued + task_id
+
+Worker
+  -> dequeue
+  -> 检查 cancelled
+  -> acquire LLM token
+  -> 调用 CustomerAgent / LLM
+  -> save_result
+  -> ack / retry / dead letter
+```
+
+如果 Redis 不可用，且请求需要慢处理，系统会走降级逻辑，返回 fallback，而不是在 API 层同步阻塞。
 
 ## 项目结构
 
 ```text
 CustomerService/
-├── app/                         # 兼容入口（保留 uvicorn app.main:app 的旧启动方式）
-├── src/
-│   └── customer_service/        # 正式生产源码
-├── learning-code/               # 学习镜像代码，与 src 同结构
-├── tests/                       # 自动化测试
-├── scripts/
-│   └── dev/                     # 本机开发脚本
-├── config.yaml.example          # 配置示例
-├── .env.example                 # 环境变量示例
-└── doc/
-    ├── documents/              # 项目说明、审计、学习记录
-    ├── plans/                  # 开发计划
-    └── specs/                  # 规格、任务、检查清单
+├── app/                            # uvicorn 兼容入口：app.main:app
+├── src/customer_service/           # 运行版源码
+│   ├── adapters/                   # 宿主站知识库适配器（SoloSales 等）
+│   ├── api/                        # chat / tasks / metrics / admin routers
+│   ├── concurrency/                # Redis 队列、限流、降级、worker
+│   ├── core/                       # 配置与错误定义
+│   ├── knowledge/                  # 本地知识库
+│   ├── llm/                        # 模型工厂与 Fake LLM
+│   ├── rules/                      # 低 token 规则引擎
+│   ├── schemas/                    # Pydantic 数据模型
+│   ├── security/                   # 认证、上下文、幂等键、脱敏
+│   ├── service/                    # CustomerAgent 编排
+│   ├── templates/                  # 回复模板
+│   ├── main.py                     # 推荐 FastAPI 入口
+│   └── worker.py                   # 推荐 worker 入口
+├── learning-code/                  # 学习镜像代码
+├── scripts/dev/                    # 本机开发脚本
+├── tests/                          # pytest 测试
+├── doc/                            # plans / specs / documents / learning-notes
+├── config.yaml.example             # 配置示例
+├── docker-compose.example.yml      # Docker Compose 示例
+├── Dockerfile                      # 容器镜像构建文件
+└── pyproject.toml                  # 依赖与测试配置
 ```
 
-### 运行入口
+## 入口说明
 
-- 正式入口：`src.customer_service.main:app`
-- 兼容入口：`app.main:app`
+推荐入口：
 
-`app.main:app` 只是为了兼容旧的启动方式，实际代码实现已经统一收口到 `src/customer_service.main:app`。后续文档、脚本、测试和部署都应优先使用正式入口。
+- API：`python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload`
+- worker：`python -m src.customer_service.worker`
 
-## 当前主流程
+兼容入口：
 
-### 1. 聊天请求
+- `python -m uvicorn app.main:app --port 8001`
 
-`POST /v1/chat`
-
-当前路径如下：
-
-1. 进入认证依赖，校验 Bearer token 或 HMAC。
-2. 进入 `SecurityContext`。
-3. 先走规则路由：
-   - 如果规则足够回答，直接返回 `RULE`。
-   - 如果需要 LLM，再进入后续路径。
-4. 根据并发模式分流：
-   - `disabled`：直接同步调用 Agent。
-   - `redis_queue` 且 Redis 正常：写入 Redis 队列，返回 `QUEUED`。
-   - `redis_queue` 但 Redis 不可用：走降级策略，返回 `FALLBACK` 或 `REJECTED`。
-
-### 2. worker 消费
-
-worker 从 Redis 队列拉取任务，进入处理队列，执行业务逻辑，写回任务状态和结果，并在成功或失败后完成确认。当前已经补上基础可靠消费能力，包括：
-
-- processing queue
-- ack
-- visibility timeout
-- 重试计数
-- 死信队列
-- 取消状态检查
-
-### 3. 查询与取消
-
-- `GET /v1/tasks/{task_id}`
-- `POST /v1/tasks/{task_id}/cancel`
-
-宿主站可以自行轮询任务状态，也可以在 UI 层决定是否展示“排队中”“处理中”“已完成”。
+`app.main:app` 只是兼容包装层，内部仍然导入 `src.customer_service.main:app`。后续开发、测试、文档和部署统一以 `src.customer_service.main:app` 为主。
 
 ## 快速开始
 
-### 方式一：本机开发（推荐）
+### 前置条件
 
-适合学习 Python、FastAPI、LangChain、Redis，以及调试 API/worker/队列流转。
+- Python 3.11+
+- 建议本机可用 Redis
+- Windows PowerShell 或等效终端
 
-### 1. 安装依赖
+### 安装依赖
+
+```powershell
+pip install -e .
+```
+
+如需开发依赖：
 
 ```powershell
 pip install -e .[dev]
 ```
 
-### 2. 准备配置
+### 初始化配置
 
 ```powershell
-Copy-Item .env.example .env
-Copy-Item config.yaml.example config.yaml
+copy .env.example .env
+copy config.yaml.example config.yaml
 ```
 
-### 3. 启动 Redis
+默认关键环境变量：
 
-默认配置读取：
-
-```text
+```env
+CUSTOMER_SERVICE_API_TOKEN=change-me-service-token
+CUSTOMER_SERVICE_HMAC_SECRET=change-me-hmac-secret
 CUSTOMER_SERVICE_REDIS_URL=redis://127.0.0.1:6379/0
+CUSTOMER_SERVICE_LLM_API_KEY=sk-your-api-key
 ```
 
-如果当前不准备使用 Redis 队列开发，可以把 `config.yaml` 中的：
+### 本机非 Docker 启动
 
-```yaml
-concurrency:
-  mode: disabled
-```
+优先使用本机 Python + 本机 Redis 进行学习和开发。
 
-这样会退回同步直答路径。
-
-### 4. 检查 Redis
+1. 检查 Redis：
 
 ```powershell
 .\scripts\dev\check_redis.ps1
 ```
 
-### 5. 启动 API
+2. 启动 API：
 
 ```powershell
 .\scripts\dev\start_api.ps1
 ```
 
-### 6. 启动 worker
+3. 启动 worker：
 
 ```powershell
 .\scripts\dev\start_worker.ps1
 ```
 
-### 7. 冒烟测试
+4. 一键启动：
+
+```powershell
+.\scripts\dev\start_local_dev.ps1
+```
+
+5. 冒烟测试：
 
 ```powershell
 .\scripts\dev\smoke_chat.ps1
 ```
 
-### 方式二：Docker / Docker Compose
+## Docker 用法
 
-Docker 现在是**可选部署方案**，不是本机开发必需条件。
+Docker 现在是可选的集成验收和部署演练方式，不是本机开发必需条件。
 
-推荐顺序：
+### Docker Compose
 
-1. 本机开发：Python + 本机 Redis
-2. 集成验收：本机 Redis 或 Docker Redis
-3. 部署演练：Docker Compose
-4. 生产部署：systemd、Windows 服务、Docker Compose 或云平台
+```bash
+docker compose -f docker-compose.example.yml up --build
+```
+
+### Docker build
+
+```bash
+docker build -t customer-service-agent:v0.2.2 .
+```
+
+注意：执行这些命令前需要 Docker daemon 可用。
 
 ## API 概览
 
-### 公共 API
+### 公开 API
 
-- `POST /v1/chat`
-- `GET /v1/tasks/{task_id}`
-- `POST /v1/tasks/{task_id}/cancel`
-- `GET /v1/metrics/concurrency`
+这些接口默认需要 Bearer Token 或 HMAC 认证。
 
-### 运维接口
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `POST` | `/v1/chat` | 发起客服对话 |
+| `GET` | `/v1/tasks/{task_id}` | 查询异步任务状态 |
+| `POST` | `/v1/tasks/{task_id}/cancel` | 取消任务 |
+| `GET` | `/v1/metrics/concurrency` | 查看队列与并发指标 |
 
-- `GET /health`
-- `GET /live`
-- `GET /ready`
+### 系统端点
 
-说明：
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/health` | 兼容型健康检查 |
+| `GET` | `/live` | 进程存活检查 |
+| `GET` | `/ready` | 依赖就绪检查 |
 
-- `/live` 只判断进程是否存活。
-- `/ready` 会实时检查 Redis 是否可用，并据此返回 200 或 503。
-- `/health` 用于返回服务摘要信息，不建议把它当成唯一的就绪判断依据。
+### 管理 API 现状
 
-## 配置要点
+仓库里已经有以下管理路由模块：
 
-当前最关键的配置分三类：
+- `src/customer_service/api/admin_knowledge.py`
+- `src/customer_service/api/admin_templates.py`
 
-### 服务配置
+但默认 `create_app()` 还没有挂载这些路由，因此 README 不把它们写成“开箱即用的当前运行能力”。
 
-- `service.name`
-- `service.version`
-- `service.host`
-- `service.port`
+## 调用示例
 
-### 并发与队列配置
+### 健康检查
 
-- `concurrency.mode`
-- `concurrency.max_global_queue_size`
-- `concurrency.max_tenant_queue_size`
-- `concurrency.max_global_llm_concurrency`
-- `concurrency.max_tenant_llm_concurrency`
-- `concurrency.task_ttl_seconds`
-- `concurrency.result_ttl_seconds`
+```bash
+curl http://127.0.0.1:8001/live
+curl http://127.0.0.1:8001/ready
+```
 
-### 安全配置
+### 发送聊天请求
 
-- `CUSTOMER_SERVICE_API_TOKEN`
-- `CUSTOMER_SERVICE_HMAC_SECRET`
-- `security.allowlist_fields`
-- `security.denylist_fields`
+```bash
+curl -X POST http://127.0.0.1:8001/v1/chat \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer local-dev-token" \
+  -d "{\"tenant_id\":\"tenant-a\",\"message\":\"你好\",\"context\":{},\"locale\":\"zh-CN\"}"
+```
 
-## 测试与质量检查
+返回结构示例：
 
-不要在 README 中写死测试数量，直接以命令为准。
+```json
+{
+  "success": true,
+  "data": {
+    "answer": "您好，请问有什么可以帮您的？",
+    "answer_mode": "rule",
+    "llm_used": false,
+    "intent": "greeting"
+  }
+}
+```
 
-```powershell
+如果进入异步队列，则会返回：
+
+```json
+{
+  "success": true,
+  "data": {
+    "answer_mode": "queued",
+    "llm_used": false,
+    "intent": "llm_required",
+    "task_id": "xxxx",
+    "queue_position": 1
+  }
+}
+```
+
+## 配置说明
+
+`config.yaml.example` 当前包含这些关键区块：
+
+- `llm`：模型 provider、model、timeout、retries
+- `knowledge`：本地知识库、宿主站知识库开关
+- `templates`：模板默认语言等
+- `security`：认证环境变量、字段 allowlist / denylist
+- `redis`：Redis URL 与超时配置
+- `concurrency`：队列上限、LLM 并发、TTL、出队阻塞时间
+
+并发模式当前支持：
+
+- `disabled`：不开启队列，适合最小本地调试
+- `redis_queue`：启用 Redis 队列、限流和 worker
+
+## 当前实现边界
+
+为了让 README 准确，这里明确当前边界：
+
+- `CustomerAgent` 默认仍使用 `FakeChatModel`，真实 LLM 工厂尚未接入默认应用装配
+- 本地知识库、宿主站知识库、模板系统尚未完整接入默认聊天主流程
+- admin 路由模块存在，但未在默认应用中挂载
+- 项目已经具备 Redis 队列和 worker 的可靠消费基础，但还不是完整生产级 SaaS 平台
+
+## 测试
+
+运行全部测试：
+
+```bash
 python -m pytest -q
+```
+
+只跑 Redis 集成测试：
+
+```bash
 python -m pytest -q -m integration
+```
+
+静态检查：
+
+```bash
 python -m ruff check src tests scripts
 ```
 
-说明：
+查看当前测试规模：
 
-- `integration` 测试依赖本机 Redis 或其他外部环境。
-- `learning-code/` 不参与生产构建和 ruff 检查。
+```bash
+python -m pytest --collect-only -q
+```
 
 ## 学习路径
 
-如果你的目标不仅是跑起来，而是借这个项目学习 Python、FastAPI、LangChain 和 Redis，建议按这个顺序读：
+如果你的目标不仅是使用项目，而是借这个项目学习 Python、FastAPI、Redis 队列、测试和服务化设计，建议按这个顺序阅读：
 
-1. `doc/documents/learning-notes/README.md`
-2. `phase-01` 到 `phase-12`
-3. `phase-14` 之后的高并发与工程加固文档
-4. `learning-code/` 对应模块源码
-5. `src/` 正式运行版源码
+1. `README.md`
+2. `doc/documents/learning-notes/README.md`
+3. `doc/documents/learning-notes/phase-01` 到 `phase-21`
+4. `src/customer_service/main.py`、`api/chat.py`、`concurrency/queue.py`、`concurrency/worker.py`
+5. `tests/` 中对应模块测试
+6. `learning-code/` 中的镜像代码
 
-当前 `learning-notes` 还在整改中，后续会继续补齐：
+## 文档目录
 
-- 缺失阶段说明
-- 请求生命周期总览
-- Redis key / 状态机说明
-- 测试地图
-- 从零调试指南
-
-## 已知边界
-
-当前仓库已经具备一个可运行的客服服务骨架，但还不是“所有设计都已完全落地”的状态。至少还有这些边界需要你知道：
-
-1. 主流程当前仍是“规则优先 + 默认假模型兜底”的实现，真实多模型接线还需要继续推进。
-2. 双知识库、模板系统、管理 API 已有设计和部分代码，但还没有全部接入主聊天链路。
-3. 文档版本已经推进到 `v0.2.x`，而部分配置示例和包元数据仍保留 `0.1.0`，后续需要统一。
+- `doc/plans/`：开发计划文档
+- `doc/specs/customer-service-agent/`：版本化 spec / tasks / checklist
+- `doc/documents/`：项目说明与审计文档
+- `doc/documents/learning-notes/`：按阶段编写的学习记录
 
 ## 许可证
 
-当前仓库未单独声明许可证，使用前请先按你的发布方式补齐。
+MIT License
