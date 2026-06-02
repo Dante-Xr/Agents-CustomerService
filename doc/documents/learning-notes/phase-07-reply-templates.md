@@ -1,14 +1,16 @@
 # 阶段 7 学习记录：回复模板系统
 
-版本：v0.1.0  
-开发日期：2026-05-26  
-关联任务：阶段 7 - 回复模板系统
+- 版本：v0.1.0
+- 开发日期：2026-05-26
+- 关联任务：阶段 7 - 回复模板系统
 
 ## 本阶段目标
 
-本阶段实现客服回复模板系统，用于处理高确定性、高频、可参数化的回复场景，从而减少 LLM token 消耗。
+实现客服回复模板系统，用于处理高确定性、高频、可参数化的回复场景，从而减少 LLM token 消耗。
 
-完成内容：
+这一阶段是项目里第一次把“标准话术”和“模型回答”分开，后续低 token 规则和知识库都建立在这个思路上。
+
+## 本次完成内容
 
 - 新增 `src/customer_service/templates/models.py`。
 - 新增 `src/customer_service/templates/renderer.py`。
@@ -16,6 +18,15 @@
 - 新增 `src/customer_service/api/admin_templates.py` 管理 API 骨架。
 - 新增 `tests/test_templates.py`。
 - 同步新增 `learning-code/customer_service/templates/` 学习镜像。
+
+## 涉及文件
+
+- [src/customer_service/templates/models.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/templates/models.py)
+- [src/customer_service/templates/renderer.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/templates/renderer.py)
+- [src/customer_service/templates/service.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/templates/service.py)
+- [src/customer_service/api/admin_templates.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/api/admin_templates.py)
+- [tests/test_templates.py](D:/coding/codex-project/Agents/CustomerService/tests/test_templates.py)
+- [learning-code/customer_service/templates/](D:/coding/codex-project/Agents/CustomerService/learning-code/customer_service/templates)
 
 ## Python 知识点
 
@@ -33,11 +44,11 @@
 _VARIABLE_PATTERN = re.compile(r"{{\s*([A-Za-z_][A-Za-z0-9_]*)\s*}}")
 ```
 
-这可以识别 `{{ order_id }}`、`{{customer_name}}` 等变量。
+这可以识别 `{{ order_id }}` 和 `{{customer_name}}` 这类变量。
 
 ### 2. `Mapping[str, object]`
 
-`render_template` 的上下文使用 `Mapping[str, object]`，表示只需要读键值，不要求传入具体 dict。
+`render_template` 的上下文使用 `Mapping[str, object]`，表示只需要读键值，不要求传入具体 `dict`。
 
 ### 3. set 字段集合
 
@@ -47,21 +58,19 @@ _VARIABLE_PATTERN = re.compile(r"{{\s*([A-Za-z_][A-Za-z0-9_]*)\s*}}")
 missing_fields = required_fields - context.keys()
 ```
 
-当前实现中还会检查字段值是否为空。
-
 ## 模板系统知识点
 
 ### 1. exact_reply
 
-`exact_reply` 表示字段齐全时可以直接回复，不需要进入 LLM。
+`exact_reply` 表示字段齐全时可以直接回答，不需要进入 LLM。
 
-示例：
+例如：
 
 ```text
 您好 {{ customer_name }}，您的订单 {{ order_id }} 当前状态是 {{ order_status }}。
 ```
 
-当上下文包含这些字段时，系统直接渲染回复。
+当上下文包含这些字段时，系统直接渲染。
 
 ### 2. fallback_content
 
@@ -99,11 +108,6 @@ validate_template_fields(
 )
 ```
 
-`used_fields` 包含：
-
-- 模板正文中的 `{{ field }}`。
-- `required_fields` 中声明的字段。
-
 如果模板引用 `api_key`、`password`、`payment_card` 等 denylist 字段，发布会失败。
 
 ## LangChain 关联知识点
@@ -118,25 +122,13 @@ validate_template_fields(
 
 ## 调试命令
 
-### 运行模板测试
-
-```bash
+```powershell
 python -m pytest -q tests/test_templates.py
-```
-
-### 测试变量提取
-
-```bash
 python -c "from src.customer_service.templates.renderer import extract_template_fields; print(extract_template_fields('订单 {{ order_id }} 状态 {{ order_status }}'))"
-```
-
-### 测试模板渲染
-
-```bash
 python -c "from src.customer_service.templates.renderer import render_template; print(render_template('订单 {{ order_id }}', {'order_id':'A1001'}))"
 ```
 
-## 常见错误与排查
+## 常见错误
 
 ### 1. 模板发布失败
 
@@ -156,10 +148,10 @@ python -c "from src.customer_service.templates.renderer import render_template; 
 
 检查 context 是否包含模板变量需要的字段。
 
-## 日志样例
+## 排查思路
 
-```text
-INFO template published tenant=tenant-a locale=zh-CN intent=order_status template_id=xxx
-INFO template exact_reply matched template_id=xxx llm_used=false
-WARN template missing_fields template_id=xxx fields=order_id
-```
+如果模板没有按预期命中，先判断是“模板没发布”“字段缺失”还是“匹配条件不满足”。不要先怀疑渲染器，很多问题其实是上下文没给全。
+
+## 验收结果
+
+本阶段完成了模板发布、字段校验、渲染和追问兜底，为后续低 token 路由和知识库兜底打下了基础。

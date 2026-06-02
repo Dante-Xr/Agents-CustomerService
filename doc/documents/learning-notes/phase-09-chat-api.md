@@ -1,27 +1,36 @@
 # 阶段 9 学习记录：Chat API
 
-版本：v0.1.0  
-开发日期：2026-05-27  
-关联任务：阶段 9 - Chat API
+- 版本：v0.1.0
+- 开发日期：2026-05-27
+- 关联任务：阶段 9 - Chat API
 
 ## 本阶段目标
 
-本阶段实现主聊天接口 `POST /v1/chat`，先串联低 token 规则引擎和 LLM fallback，为后续模板、知识库和完整 LangChain 编排预留结构。
+把“客服对话”收口成一个真正可调用的 HTTP 接口：`POST /v1/chat`。
 
-完成内容：
+这一阶段完成后，项目第一次具备了“外部系统可以发起一次客服请求，并拿到统一响应”的能力。
+
+## 本次完成内容
 
 - 新增 `src/customer_service/schemas/chat.py`。
 - 新增 `src/customer_service/service/customer_agent.py`。
 - 新增 `src/customer_service/api/chat.py`。
-- 更新 `src/customer_service/main.py`，挂载 Chat API router。
+- 更新 `src/customer_service/main.py` 挂载 Chat API router。
 - 新增 `tests/test_chat_api.py`。
-- 同步新增 `learning-code/customer_service/schemas/` 和 `learning-code/customer_service/service/` 学习镜像。
+- 同步新增 `learning-code/customer_service/...` 学习镜像。
+
+## 涉及文件
+
+- [src/customer_service/schemas/chat.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/schemas/chat.py)
+- [src/customer_service/service/customer_agent.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/service/customer_agent.py)
+- [src/customer_service/api/chat.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/api/chat.py)
+- [src/customer_service/main.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/main.py)
+- [tests/test_chat_api.py](D:/coding/codex-project/Agents/CustomerService/tests/test_chat_api.py)
+- [learning-code/customer_service/](D:/coding/codex-project/Agents/CustomerService/learning-code/customer_service)
 
 ## Python 知识点
 
-### 1. Pydantic API 模型
-
-`ChatRequest` 用来校验请求体，`ChatResponse` 用来统一响应结构。
+### 1. Pydantic 模型的价值
 
 ```python
 class ChatRequest(BaseModel):
@@ -31,9 +40,11 @@ class ChatRequest(BaseModel):
     locale: str = "zh-CN"
 ```
 
-### 2. AnswerMode
+这样做可以让 FastAPI 自动校验请求参数、自动生成 OpenAPI 文档，并让测试更容易构造稳定输入。
 
-`AnswerMode` 标识回答来源：
+### 2. 枚举比字符串更稳定
+
+`AnswerMode` 用来标识回答来源，例如：
 
 - `rule`
 - `template`
@@ -41,127 +52,88 @@ class ChatRequest(BaseModel):
 - `llm`
 - `fallback`
 
-这样前端和日志可以知道本次回复是否消耗了 LLM token。
+这样前端、日志和测试都能用同一套语义。
 
-### 3. 依赖注入测试
+### 3. 依赖注入让测试更轻
 
-`create_chat_router(agent)` 支持传入自定义 agent。
-
-测试中可以注入 `EchoLLM` 或 `TimeoutLLM`，避免真实调用大模型。
+`create_chat_router(agent)` 这种写法允许测试注入假的 Agent 或假的 LLM，而不用真的调用外部模型。
 
 ## FastAPI 知识点
 
-### 1. APIRouter
-
-`build_chat_router` 返回 `APIRouter`，主应用通过：
+### 1. `APIRouter`
 
 ```python
-app.include_router(build_chat_router(CustomerAgent()))
+router = APIRouter(prefix="/v1", tags=["chat"])
 ```
 
-把 `/v1/chat` 挂载到服务中。
+把聊天接口单独放进 `api/chat.py`，可以保持职责清晰。
 
-### 2. response_model
+### 2. `response_model`
 
 ```python
 @router.post("/chat", response_model=ChatResponse)
 ```
 
-FastAPI 会根据 `ChatResponse` 输出 OpenAPI 文档，也会把返回值序列化成标准 JSON。
+这可以固定返回结构，并让接口文档和测试都更稳定。
 
-## Agent 编排流程
+## Agent 编排知识点
 
-当前阶段流程：
-
-```text
-ChatRequest -> CustomerAgent -> RuleRouter -> LLM 或 fallback -> ChatResponse
-```
-
-规则命中时：
+当前阶段的核心流程可以概括为：
 
 ```text
-answer_mode = rule
-llm_used = false
+ChatRequest
+  -> CustomerAgent
+  -> RuleRouter
+  -> 命中规则 ? 直接返回 : 调用 LLM
+  -> ChatResponse
 ```
 
-规则未命中且 LLM 正常时：
+阶段 9 里最重要的设计判断是：
 
-```text
-answer_mode = llm
-llm_used = true
-```
-
-LLM 超时时：
-
-```text
-answer_mode = fallback
-llm_used = true
-```
-
-## 安全设计
-
-上下文为空时不能编造订单或退款结果。
-
-例如用户问“我的订单退款了吗”，但没有订单号和订单状态时，系统会返回追问订单号，而不是编造“已退款”或“已发货”。
-
-这是客服系统非常重要的边界：没有宿主站提供的可信业务数据，就不能给确定性业务结论。
-
-## LangChain 关联知识点
-
-当前阶段的 `llm.invoke(...)` 仍是简单调用。后续可以把 `_build_llm_input` 替换为 LangChain prompt、Runnable 或 AgentExecutor。
-
-现阶段先保持接口稳定：
-
-```python
-llm.invoke(input)
-```
-
-这样 FakeChatModel、测试 LLM、真实 LangChain ChatModel 都可以逐步接入。
+**高频问题优先规则直答，LLM 不是第一反应，而是后备能力。**
 
 ## 调试命令
 
-### 运行 Chat API 测试
-
-```bash
+```powershell
+python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload
 python -m pytest -q tests/test_chat_api.py
+curl -X POST http://127.0.0.1:8001/v1/chat -H "Content-Type: application/json" -d "{\"tenant_id\":\"demo\",\"message\":\"你好\",\"context\":{},\"locale\":\"zh-CN\"}"
 ```
 
-### 启动服务
+## 常见错误
 
-```bash
-uvicorn app.main:app --port 8001
-```
+### 1. 请求体字段不对
 
-### 调用 Chat API
+表现：
 
-```bash
-curl -X POST http://127.0.0.1:8001/v1/chat \
-  -H "Content-Type: application/json" \
-  -d '{"tenant_id":"tenant-a","message":"你好","context":{},"locale":"zh-CN"}'
-```
+- 返回 422
 
-## 常见错误与排查
+检查：
 
-### 1. `/v1/chat` 返回 404
+- `tenant_id`
+- `message`
+- `context`
 
-检查 `main.py` 是否调用：
+### 2. 规则没有命中
 
-```python
-app.include_router(build_chat_router(CustomerAgent()))
-```
+检查：
 
-### 2. 响应没有 `answer_mode`
+- `RuleRouter` 的规则条件。
+- 输入 message 是否符合规则。
+- 大小写、空格和关键词是否有差异。
 
-检查 API 返回是否使用 `ChatResponse` 和 `ChatAnswer`。
+### 3. LLM 调用异常导致 fallback
 
-### 3. LLM 超时直接抛异常
+检查：
 
-检查 `CustomerAgent.chat` 是否捕获 `TimeoutError` 并返回 fallback。
+- 是否注入了超时测试模型。
+- 模型调用配置是否正确。
+- 超时参数是否合理。
 
-## 日志样例
+## 排查思路
 
-```text
-INFO chat request tenant=tenant-a mode=rule llm_used=false intent=greeting
-INFO chat request tenant=tenant-a mode=llm llm_used=true
-WARN chat fallback reason=llm_timeout tenant=tenant-a
-```
+先判断请求是走规则还是走 LLM，再判断是请求体问题、路由问题还是模型问题。不要一上来就怀疑模型。
+
+## 验收结果
+
+本阶段完成了客服对话 HTTP 接口的最小闭环，为后续接宿主站、上队列、做认证和做测试打下基础。

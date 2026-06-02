@@ -1,96 +1,52 @@
-﻿# 阶段 18：Redis 幂等键安全化（v0.2.2 M4）
+# 阶段 18 学习记录：Redis 幂等键安全化
 
-## 背景
+- 版本：v0.2.2
+- 开发日期：2026-05-30
+- 关联任务：v0.2.2 M4 - Redis 幂等键 hash 化
 
-v0.2.0 中的幂等键（idempotency key）是明文拼接的：
+## 本阶段目标
 
-```python
-idempotency_key = f"{tenant_id}:{message}:{locale}"
-# 例如: "tenant-a:我的邮箱是alice@example.com:zh-CN"
-```
+把明文拼接的幂等键改成 hash 化键，避免用户消息中的 PII 直接暴露在 Redis key 中。
 
-这存在严重的安全隐患：
-- 用户消息中的邮箱、手机号、订单号等 PII 直接暴露在 Redis key 中。
-- Redis key 可能被运维人员、日志系统、监控工具看到。
-- 明文 key 可能违反 GDPR/数据隐私法规。
+这一阶段解决的是“请求去重时如何不泄露隐私”。
 
-## 核心概念
+## 本次完成内容
 
-### 什么是幂等键？
+- 将幂等键从明文拼接改为 SHA-256 hash。
+- 将 tenant、message、locale 规范化后再做 hash。
+- 避免 Redis key 中出现邮箱、手机号、订单号等明文信息。
 
-幂等键用于保证同一请求多次提交不会创建重复任务：
+## 涉及文件
 
-```
-第一次请求 → 计算 key → 存入 Redis → 创建任务 → 返回 task_id
-重复请求   → 计算 key → Redis 中已存在 → 直接返回原有 task_id
-```
-
-### SHA-256 Hash 化
-
-```
-原始输入: { "t": "tenant-a", "m": "我的邮箱是alice@example.com", "l": "zh-CN" }
-           ↓ json.dumps(sort_keys=True)
-规范 JSON: '{"l":"zh-CN","m":"我的邮箱...","t":"tenant-a"}'
-           ↓ hashlib.sha256().hexdigest()
-Hash 输出: "a3f8c2d1...64位hex字符串..."
-```
-
-### 为什么用 SHA-256 而不是 MD5？
-
-| 算法 | 输出长度 | 安全性 | 推荐度 |
-|------|---------|--------|--------|
-| MD5 | 32 字符 | 已被攻破 | 不推荐 |
-| SHA-1 | 40 字符 | 已被攻破 | 不推荐 |
-| SHA-256 | 64 字符 | 安全 | 推荐 |
-| HMAC-SHA-256 | 64 字符 | 安全 + 防伪造 | 最推荐（需密钥）|
-
-### SHA-256 vs HMAC-SHA-256
-
-```python
-# SHA-256：不需要密钥，适合数据完整性校验
-hashlib.sha256(data).hexdigest()
-
-# HMAC-SHA-256：需要密钥，适合防伪造场景
-import hmac
-hmac.new(secret, data, hashlib.sha256).hexdigest()
-```
-
-v0.2.2 先用 SHA-256，后续可升级为 HMAC-SHA-256 以增加防伪造能力。
+- [src/customer_service/security/idempotency.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/security/idempotency.py)
+- [src/customer_service/api/chat.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/api/chat.py)
+- [src/customer_service/concurrency/queue.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/queue.py)
 
 ## Python 知识点
 
-### sorted key 确保一致性
+### 1. 规范化输入后再 hash
 
-```python
-# 不同顺序的 dict 在 Python 3.7+ 中保持插入顺序
-# 但 json.dumps 默认按插入顺序输出
-# sort_keys=True 确保相同内容总是产生相同 JSON 字符串
+先把请求数据转成稳定 JSON，再计算 SHA-256，确保同样内容总是得到同样结果。
 
-json.dumps({"b": 2, "a": 1}, sort_keys=True)
-# 输出: '{"a":1,"b":2}'  ← 始终一致
-```
+### 2. `json.dumps(sort_keys=True)`
 
-### ensure_ascii 的作用
+排序可以避免字典顺序差异导致 hash 不一致。
 
-```python
-# ensure_ascii=True（默认）：非 ASCII 字符转义为 \uXXXX
-json.dumps({"m": "你好"}, ensure_ascii=True)
-# 输出: '{"m":"\\u4f60\\u597d"}'
+### 3. `ensure_ascii=True`
 
-# ensure_ascii=False：保留原始 Unicode 字符  
-json.dumps({"m": "你好"}, ensure_ascii=False)
-# 输出: '{"m":"你好"}'
-```
+让 hash 输入稳定在 ASCII 表示，避免编码差异。
 
-使用 `ensure_ascii=True` 确保 hash 输入是纯 ASCII，避免编码差异。
+## 安全知识点
 
-## 相关文件
+### 1. 为什么不能用明文 key
 
-- `src/customer_service/security/idempotency.py` — 幂等键生成模块
-- `src/customer_service/api/chat.py` — 使用新幂等键的 Chat API
-- `src/customer_service/concurrency/queue.py` — Redis key 使用新格式
+明文 key 会把邮箱、手机号、订单号等直接写进 Redis，存在隐私泄露风险。
 
-## 测试验证
+### 2. SHA-256 和 HMAC-SHA-256
+
+当前阶段先用 SHA-256，后续可以升级为 HMAC-SHA-256 增加防伪造能力。
+
+## 调试命令
 
 ```python
 from src.customer_service.security.idempotency import make_idempotency_key
@@ -100,7 +56,25 @@ key = make_idempotency_key(
     message="我的邮箱是 alice@example.com，手机号 13812345678",
     locale="zh-CN",
 )
-assert len(key) == 64                # SHA-256 hex digest 固定 64 字符
-assert "alice" not in key            # 不含邮箱
-assert "13812345678" not in key      # 不含手机号
+assert len(key) == 64
+assert "alice" not in key
+assert "13812345678" not in key
 ```
+
+## 常见错误
+
+### 1. 幂等键不稳定
+
+检查输入是否先做了规范化，以及 `json.dumps` 是否启用了 `sort_keys=True`。
+
+### 2. 幂等键里出现明文
+
+检查是否仍然在拼接原始 message，而不是规范化后的 hash。
+
+## 排查思路
+
+先看输入是否稳定，再看输出是否固定，最后再确认 Redis 里是否只保存了 hash。
+
+## 验收结果
+
+本阶段完成了幂等键的隐私保护，减少了 Redis 中暴露 PII 的风险。

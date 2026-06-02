@@ -1,135 +1,72 @@
-﻿# 阶段 21：Worker 可靠消费设计（v0.2.2 M7）
+# 阶段 21 学习记录：Worker 可靠消费
 
-## 背景
+- 版本：v0.2.2
+- 开发日期：2026-06-02
+- 关联任务：v0.2.2 M7 - Worker 可靠消费
 
-v0.2.0 的 worker 使用 `lpop` 从 Redis list 中取出任务直接执行：
+## 本阶段目标
 
-```python
-def dequeue(self):
-    raw = self.redis.lpop(self.queue_key)  # 取出即删除
-    ...
-    return task
-```
+把 worker 从“取出任务直接执行”改成“有 processing queue、ack、重试和死信队列”的可靠消费模式。
 
-问题：
-1. **任务丢失**：worker 取出任务后如果崩溃，任务已从队列中删除但未完成。
-2. **无重试**：任务失败后没有重试机制，直接标记为 failed。
-3. **无死信队列**：多次失败的任务无处存放，丢失故障现场。
-4. **取消不生效**：worker 取出任务后不检查任务是否已被取消。
+这一阶段解决的是“worker 崩了以后任务不会消失”。
 
-## 核心概念
+## 本次完成内容
 
-### 可靠消费模式
+- 引入 processing queue。
+- 引入 ack 机制。
+- 引入 visibility timeout 的恢复思路。
+- 引入 retry count。
+- 引入 dead letter queue。
+- 增加取消任务前置检查。
 
-```
-┌─────────┐    ┌──────────────┐    ┌─────────┐    ┌──────────┐
-│ Queue   │───→│ Processing   │───→│ Worker  │───→│ Result   │
-│ (等待)  │    │ Queue (处理中)│    │ (执行)  │    │ (结果)   │
-└─────────┘    └──────────────┘    └─────────┘    └──────────┘
-                     │                                  │
-                     │ (超时/失败)                       │
-                     ▼                                  │
-              ┌──────────────┐                          │
-              │ Retry?       │                          │
-              │ Y → requeue  │                          │
-              │ N → Dead     │                          │
-              │     Letter   │                          │
-              └──────────────┘                          │
-```
+## 涉及文件
 
-### Processing Queue
+- [src/customer_service/concurrency/queue.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/queue.py)
+- [src/customer_service/concurrency/worker.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/worker.py)
 
-任务从等待队列（queue）取出后，不是直接删除，而是**移入** processing queue：
+## Python / Redis 知识点
 
-```python
-def dequeue(self):
-    raw = self.redis.lpop(self.queue_key)          # 从等待队列移除
-    self.redis.rpush(self.processing_queue_key, ...)  # 加入处理中队列
-    return task
-```
+### 1. 只用 `lpop` 不够
 
-### Ack（确认）
+如果 worker `lpop` 出任务后崩溃，任务就从队列里消失了，但实际没处理完。
 
-任务成功完成后，worker 调用 `ack()` 从 processing queue 中移除：
+### 2. Processing queue
 
-```python
-def ack(self, task):
-    item = json.dumps({"tenant_id": task.tenant_id, "task_id": task.id})
-    self.redis.lrem(self.processing_queue_key, 1, item)
-```
+任务从等待队列移入 processing queue，表示它已经被某个 worker 接手。
 
-### Visibility Timeout
+### 3. Ack
 
-processing queue 中的每个任务都有一个可见性超时。如果 worker 在超时前未 ack，
-则认为 worker 已崩溃，任务会被重新入队：
+任务成功处理后再从 processing queue 移除，表示确认完成。
 
-```python
-# 伪代码：visibility timeout 恢复扫描
-for item in processing_queue:
-    if now - item.started_at > visibility_timeout:
-        requeue(item)
-```
+### 4. Retry 和 DLQ
 
-### Retry Count
+失败后可以重试，超过阈值就进入死信队列供人工排查。
 
-每个任务有一个重试计数器（存储在 Redis key `cs:retry:{tenant}:{task_id}`）：
-
-```python
-MAX_RETRIES = 3
-
-def retry_or_dead_letter(self, task):
-    retry_count = self._get_retry_count(task)
-    if retry_count >= MAX_RETRIES:
-        # 移入死信队列
-        self.redis.rpush(self.dead_letter_key, item)
-        return "dead_lettered"
-    else:
-        # 增加重试计数并重新入队
-        self._increment_retry_count(task)
-        self.requeue_front(task)
-        return "retried"
-```
-
-### Dead Letter Queue (DLQ)
-
-死信队列存放多次重试后仍然失败的任务，供人工排查：
-
-```python
-item = json.dumps({
-    "tenant_id": task.tenant_id,
-    "task_id": task.id,
-    "message": task.message,
-    "error": task.error,
-    "retries": retry_count,
-})
-self.redis.rpush(self.dead_letter_key, item)
-```
-
-### 取消检查
-
-worker 在执行前需要重新读取任务状态：
-
-```python
-def run_once(self):
-    task = self.queue.dequeue()
-    current = self.store.get_task(task.tenant_id, task.id)
-    if current.status == TaskStatus.CANCELLED:
-        self.queue.ack(task)
-        return WorkerRunResult.CANCELLED
-    ...
-```
-
-## 相关文件
-
-- `src/customer_service/concurrency/queue.py` — processing queue / retry / DLQ
-- `src/customer_service/concurrency/worker.py` — 取消检查 / 失败处理
-
-## 测试验证
+## 调试命令
 
 ```powershell
-# worker 取消跳过测试
 python -m pytest tests/test_worker.py -k "cancel"
-
-# 失败重试测试
 python -m pytest tests/test_worker.py -k "retry"
 ```
+
+## 常见错误
+
+### 1. 任务丢失
+
+说明任务只是从等待队列删除了，但没有进入可靠处理链路。
+
+### 2. 任务一直停在 queued
+
+说明 worker 没运行，或者队列和 worker 使用的 key 不一致。
+
+### 3. 取消不生效
+
+worker 取任务后没有重新检查任务状态，或者取消状态没有写回正确位置。
+
+## 排查思路
+
+先看任务是在等待队列、processing queue 还是 dead letter queue，再看 worker 是否真的在跑。
+
+## 验收结果
+
+本阶段完成了 worker 的可靠消费链路，让任务不会因为单次崩溃或失败直接丢失。

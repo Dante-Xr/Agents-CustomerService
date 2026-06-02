@@ -1,77 +1,97 @@
-﻿# 阶段 17：SecurityContext 与多租户认证边界（v0.2.2 M3）
+# 阶段 17 学习记录：SecurityContext 与多租户边界
 
-## 背景
+- 版本：v0.2.2
+- 开发日期：2026-05-30
+- 关联任务：v0.2.2 M3 - tenant 绑定
 
-v0.2.0/v0.2.1 中，`tenant_id` 完全由请求体或 query 参数提供。
-这意味着任何通过认证的客户端可以随意伪造 `tenant_id` 来访问其他租户的数据。
+## 本阶段目标
 
-v0.2.2 M3 的目标是将 tenant 与认证身份绑定，消除跨租户访问风险。
+将 tenant 与认证身份绑定，避免任何通过认证的客户端随意伪造 `tenant_id` 访问其他租户的数据。
 
-## 核心概念
+这一阶段解决的是“你是谁、你能访问哪个 tenant”这个问题。
 
-### SecurityContext 数据模型
+## 本次完成内容
+
+- 新增 `SecurityContext` 数据模型。
+- 在路由中加入 tenant 与认证身份的一致性校验。
+- 将 tenant mismatch 明确返回为 403。
+- 为后续 RBAC 预留 `roles` 字段。
+
+## 涉及文件
+
+- [src/customer_service/security/context.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/security/context.py)
+- [src/customer_service/api/chat.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/api/chat.py)
+- [src/customer_service/api/tasks.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/api/tasks.py)
+
+## Python 知识点
+
+### 1. `@dataclass(frozen=True)`
 
 ```python
 @dataclass(frozen=True)
 class SecurityContext:
-    tenant_id: str       # 从认证凭据中解析出的租户标识
-    subject: str         # 认证主体（如 service-account）
-    roles: list[str]     # 角色列表（如 ["admin", "service"]）
-    auth_scheme: str     # 认证方式（bearer_token / hmac / none）
+    tenant_id: str
+    subject: str
+    roles: list[str]
+    auth_scheme: str
 ```
 
-为什么用 `@dataclass(frozen=True)`？
-- 不可变性：认证上下文一旦创建就不应被修改。
-- 类型安全：每个字段有明确的类型注解。
-- 简洁性：无需手写 `__init__` 和 `__repr__`。
+认证上下文一旦创建就不应被随意修改，所以使用 `frozen=True`。
 
-### Tenant 绑定校验
+### 2. 403 和 401 的区别
+
+- 401：你还没有证明你是谁。
+- 403：你证明了你是谁，但你没有权限访问这个资源。
+
+tenant 不匹配属于 403。
+
+## 多租户知识点
+
+### 1. tenant 绑定校验
 
 ```python
-# 在路由处理函数中
 if ctx.tenant_id and ctx.tenant_id != request.tenant_id:
     raise HTTPException(status_code=403, detail="tenant mismatch")
 ```
 
-这个校验确保：
-1. 请求体中声明的 tenant 必须与认证信息中的 tenant 一致。
-2. 如果认证信息中无 tenant（如本地开发），则跳过校验（向后兼容）。
+这意味着：
 
-### 什么是 403 而非 401？
+- 请求体里的 tenant 不能随便伪造。
+- 认证上下文里的 tenant 才是安全边界。
 
-- **401 Unauthorized**：你还没有证明你是谁（未认证）。
-- **403 Forbidden**：你已经证明了你是谁，但你没有权限访问这个资源（认证了但无权）。
+### 2. RBAC 预留
 
-tenant 不匹配属于"你有 token 但试图访问不属于你的数据"，因此用 403。
+`roles` 字段保留给后续基于角色的访问控制，例如：
 
-## 扩展设计
+- `admin`
+- `service`
 
-`roles` 字段为后续 RBAC（基于角色的访问控制）预留：
-
-```python
-# 未来可能的使用方式
-if "admin" in ctx.roles:
-    # 管理员可以查看所有租户的数据
-    pass
-elif "service" in ctx.roles:
-    # 服务账号只能访问自己的租户
-    pass
-```
-
-## 相关文件
-
-- `src/customer_service/security/context.py` — SecurityContext 定义
-- `src/customer_service/api/chat.py` — Chat API 中的 tenant 校验
-- `src/customer_service/api/tasks.py` — Tasks API 中的 tenant 校验
-
-## 测试验证
+## 调试命令
 
 ```python
 # v0.2.2: tenant 不一致返回 403
 response = client.get(
     f"/v1/tasks/{task_id}",
-    params={"tenant_id": "tenant-b"},  # 与认证 tenant 不一致
+    params={"tenant_id": "tenant-b"},
     headers={"Authorization": "Bearer token-for-tenant-a"},
 )
 assert response.status_code == 403
 ```
+
+## 常见错误
+
+### 1. 以为 tenant 可以从请求体直接信任
+
+不行。请求体只是用户输入，不是认证边界。
+
+### 2. 把 403 当成 401
+
+如果已经认证成功，但 tenant 不一致，就应该返回 403。
+
+## 排查思路
+
+遇到 tenant mismatch，先看认证上下文里的 tenant 是什么，再看请求体里的 tenant，最后看两边是不是应该一致。
+
+## 验收结果
+
+本阶段把 tenant 和认证身份绑定起来，补上了多租户隔离的基础边界。

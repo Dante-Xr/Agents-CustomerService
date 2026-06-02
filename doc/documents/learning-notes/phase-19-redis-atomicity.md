@@ -1,93 +1,79 @@
-﻿# 阶段 19：Redis 队列原子性设计（v0.2.2 M5）
+# 阶段 19 学习记录：Redis 队列原子性
 
-## 背景
+- 版本：v0.2.2
+- 开发日期：2026-06-02
+- 关联任务：v0.2.2 M5 - Redis 原子入队
 
-v0.2.0 的 Redis 入队操作是先读后写的非原子模式：
+## 本阶段目标
 
-```python
-def enqueue(self, ...):
-    # Step 1: 读取幂等键（非原子）
-    existing = self.redis.get(idempotency_key)
-    # Step 2: 读取队列长度（非原子）
-    length = self.redis.llen(queue_key)
-    # Step 3: 检查上限（非原子）
-    if length >= max_size:
-        return rejected
-    # Step 4: 保存任务（非原子）
-    self.store.save_task(task)
-    # Step 5: 写入队列（非原子）
-    self.redis.rpush(queue_key, item)
-    # Step 6: 写入幂等键（非原子）
-    self.redis.setex(idempotency_key, ttl, task_id)
-```
+把 Redis 入队从非原子读写改成原子脚本，避免高并发下的队列超限和幂等竞态。
 
-当多个 API 实例或 worker 并发执行时，步骤之间存在竞态窗口：
-- 两个请求可能在 Step 2 同时读到了"队列未满"，都通过了 Step 3。
-- 结果：队列长度突破上限。
+这一阶段解决的是“多实例同时入队时怎么不把队列打穿”。
 
-## 核心概念
+## 本次完成内容
 
-### Redis Lua 脚本原子性
+- 使用 Redis Lua 脚本实现原子入队。
+- 将幂等检查、队列长度检查和写入动作合成一个原子过程。
+- 为测试环境保留非原子降级路径。
 
-Redis 执行 Lua 脚本时，整个脚本作为一个原子操作运行：
-- 脚本执行期间，其他 Redis 命令不会被插入执行。
-- 脚本中的所有读写操作要么全部成功，要么全部失败。
+## 涉及文件
 
-```lua
--- 原子入队脚本伪代码
-local queue_len = redis.call('LLEN', KEYS[1])
-local idempotency_exists = redis.call('EXISTS', KEYS[3])
+- [src/customer_service/concurrency/queue.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/queue.py)
+- [src/customer_service/concurrency/limiters.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/limiters.py)
 
-if idempotency_exists == 1 then
-    return {accepted, existing_task_id}
-end
+## Python / Redis 知识点
 
-if queue_len >= max_global then
-    return {rejected, 'global queue is full'}
-end
+### 1. 先读后写会有竞态
 
-redis.call('RPUSH', KEYS[1], ARGV[1])
-redis.call('SETEX', KEYS[3], ttl, ARGV[2])
-return {accepted, task_id, queue_len + 1}
-```
+非原子模式的问题是：
 
-### 为什么需要 Lua 而非 MULTI/EXEC？
+1. 读幂等键。
+2. 读队列长度。
+3. 判断是否允许入队。
+4. 写任务。
 
-| 特性 | Lua Script | MULTI/EXEC |
-|------|-----------|------------|
-| 原子性 | 完全原子 | 原子，但不能在事务中读取 |
-| 条件逻辑 | 支持 if/else | 不支持（需先读后写）|
-| 复杂度 | 适合复杂逻辑 | 适合简单批量操作 |
+这些步骤之间可能被别的请求插队。
 
-入队操作需要在**读取后做条件判断再写入**，这需要 Lua 脚本。
+### 2. Lua 脚本原子执行
 
-### 降级策略
+Redis 执行 Lua 脚本时，整个脚本是原子操作。
 
-当 Redis 客户端不支持 `register_script()`（如测试用的 fakeredis）时，
-自动降级为非原子实现。这在文档中明确记录，并要求在生产环境使用支持 Lua 的 Redis。
+这样可以把“读 + 判断 + 写”放在同一个不可打断的动作里。
 
-## Python 知识点
+### 3. `register_script`
 
-### register_script
+`register_script()` 会把脚本注册到 Redis，后续只传 SHA，减少网络开销。
 
-```python
-# Redis-py 的脚本注册
-script = redis.register_script("""
-    return redis.call('PING')
-""")
-result = script()  # 返回 PONG
-```
+## 设计知识点
 
-`register_script()` 会将 Lua 脚本的 SHA 发给 Redis，后续调用时只传 SHA 而不传完整脚本，减少网络开销。
+### 1. 为什么需要 Lua 而不是简单 MULTI/EXEC
 
-## 相关文件
+入队流程需要先读再做条件判断，Lua 更适合这种带分支逻辑的原子操作。
 
-- `src/customer_service/concurrency/queue.py` — RedisTaskQueue + Lua 脚本
-- `src/customer_service/concurrency/limiters.py` — LLM 并发限制器
+### 2. 降级策略
 
-## 测试验证
+如果测试客户端不支持 `register_script()`，可以退化为非原子实现，但生产环境要使用支持 Lua 的 Redis。
+
+## 调试命令
 
 ```powershell
-# 并发入队不突破上限的测试
 python -m pytest tests/test_redis_backed_concurrency.py -k "concurrent"
 ```
+
+## 常见错误
+
+### 1. 队列上限被突破
+
+通常说明入队路径仍然不是原子操作，或者有多个 API 实例同时执行了非原子逻辑。
+
+### 2. fakeredis 和真实 Redis 行为不一致
+
+测试环境可能没有完整支持 `register_script()`，这时要明确记录降级边界。
+
+## 排查思路
+
+先确认脚本是否真的被注册并执行，再看是否有非原子路径回退，最后才看队列上限本身是否设置得太低。
+
+## 验收结果
+
+本阶段让 Redis 入队具备原子性，降低了高并发下的竞态风险。

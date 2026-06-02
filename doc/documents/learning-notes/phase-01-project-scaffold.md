@@ -1,14 +1,16 @@
-﻿# 阶段 1 学习记录：项目脚手架
+# 阶段 1 学习记录：项目脚手架
 
-版本：v0.1.0  
-开发日期：2026-05-26  
-关联任务：阶段 1 - 项目脚手架
+- 版本：v0.1.0
+- 开发日期：2026-05-26
+- 关联任务：阶段 1 - 项目脚手架
 
 ## 本阶段目标
 
-本阶段先搭建一个可以独立启动的 Python Web 服务骨架，为后续 LangChain 智能客服 Agent、知识库、模板回复和 SoloSales 接入做准备。
+先搭建一个可以独立启动的 Python Web 服务骨架，为后续 LangChain 智能客服 Agent、知识库、模板回复和 SoloSales 接入做准备。
 
-当前阶段完成内容：
+这一阶段的重点不是客服业务本身，而是先把项目最小运行形态搭起来，保证后续功能可以在一个稳定的入口上持续往前加。
+
+## 本次完成内容
 
 - 创建 `pyproject.toml`，声明运行依赖和开发依赖。
 - 创建 `.env.example` 和 `config.yaml.example`，为后续配置系统预留结构。
@@ -17,26 +19,15 @@
 - 创建 `tests/test_health.py`，验证测试目录可被 pytest 发现。
 - 创建 `learning-code/customer_service/`，作为学习镜像代码。
 
-## 项目结构说明
+## 涉及文件
 
-```text
-CustomerService
-├── app/
-│   └── main.py                  # uvicorn app.main:app 的兼容入口
-├── src/
-│   └── customer_service/
-│       ├── __init__.py          # 运行版源码包初始化
-│       └── main.py              # FastAPI 应用主入口
-├── learning-code/
-│   └── customer_service/
-│       ├── __init__.py          # 学习镜像包初始化
-│       └── main.py              # 学习镜像 FastAPI 入口
-├── tests/
-│   └── test_health.py           # 健康检查测试
-├── pyproject.toml               # Python 项目和依赖声明
-├── .env.example                 # 环境变量示例
-└── config.yaml.example          # YAML 配置示例
-```
+- [pyproject.toml](D:/coding/codex-project/Agents/CustomerService/pyproject.toml)
+- [.env.example](D:/coding/codex-project/Agents/CustomerService/.env.example)
+- [config.yaml.example](D:/coding/codex-project/Agents/CustomerService/config.yaml.example)
+- [src/customer_service/main.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/main.py)
+- [app/main.py](D:/coding/codex-project/Agents/CustomerService/app/main.py)
+- [tests/test_health.py](D:/coding/codex-project/Agents/CustomerService/tests/test_health.py)
+- [learning-code/customer_service/](D:/coding/codex-project/Agents/CustomerService/learning-code/customer_service)
 
 ## Python 知识点
 
@@ -48,7 +39,7 @@ CustomerService
 from src.customer_service import SERVICE_VERSION
 ```
 
-这行代码能够运行，是因为 `src/` 和 `src/customer_service/` 都有 `__init__.py`。
+只要 `src/` 和 `src/customer_service/` 中存在 `__init__.py`，这些目录就可以按包的方式使用。
 
 ### 2. 模块级常量
 
@@ -112,54 +103,15 @@ uvicorn app.main:app --port 8001
 
 ## 调试命令
 
-### 启动服务
-
-```bash
-uvicorn app.main:app --port 8001
-```
-
-### 访问健康检查
-
-```bash
+```powershell
+python -m uvicorn app.main:app --port 8001
 curl http://127.0.0.1:8001/health
-```
-
-### 运行测试
-
-```bash
-pytest
-```
-
-### 静态检查
-
-```bash
-ruff check src tests
-```
-
-### Python 编译检查
-
-```bash
+python -m pytest
+python -m ruff check src tests
 python -m compileall app src tests
 ```
 
-## 当前环境记录
-
-本阶段开发时，当前 Python 环境没有安装 `pytest`：
-
-```text
-No module named pytest
-```
-
-这说明测试文件已经创建，但需要先安装开发依赖后才能运行完整测试：
-
-```bash
-python -m pip install -e .[dev]
-python -m pytest
-```
-
-如果网络环境受限，可以先用 `python -m compileall app src tests` 做基础语法检查。
-
-## 常见错误与排查
+## 常见错误
 
 ### 1. `ModuleNotFoundError: No module named 'app'`
 
@@ -167,9 +119,9 @@ python -m pytest
 
 排查方式：
 
-```bash
+```powershell
 cd D:\coding\codex-project\Agents\CustomerService
-uvicorn app.main:app --port 8001
+python -m uvicorn app.main:app --port 8001
 ```
 
 ### 2. `ModuleNotFoundError: No module named 'fastapi'`
@@ -178,7 +130,7 @@ uvicorn app.main:app --port 8001
 
 解决方式：
 
-```bash
+```powershell
 python -m pip install -e .[dev]
 ```
 
@@ -186,16 +138,18 @@ python -m pip install -e .[dev]
 
 如果 `8001` 被占用，可以临时换端口：
 
-```bash
-uvicorn app.main:app --port 8002
+```powershell
+python -m uvicorn app.main:app --port 8002
 ```
 
-## 日志样例
+## 排查思路
 
-健康检查成功时，服务端通常会出现类似日志：
+如果服务启动失败，优先按以下顺序看：
 
-```text
-INFO:     127.0.0.1:xxxxx - "GET /health HTTP/1.1" 200 OK
-```
+1. 先确认工作目录是不是项目根目录。
+2. 再确认 `fastapi`、`uvicorn` 等依赖是否安装。
+3. 最后确认端口是否被占用。
 
-这个日志说明请求已经进入 FastAPI，且 `/health` 正常返回。
+## 验收结果
+
+本阶段完成了项目的最小可启动骨架，并为后续配置系统、Agent 编排和测试体系打下基础。

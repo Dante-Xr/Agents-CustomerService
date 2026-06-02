@@ -1,78 +1,65 @@
-﻿# 阶段 20：实时健康检查 /live 与 /ready（v0.2.2 M6）
+# 阶段 20 学习记录：实时健康检查
 
-## 背景
+- 版本：v0.2.2
+- 开发日期：2026-06-02
+- 关联任务：v0.2.2 M6 - `/live` 与 `/ready`
 
-v0.2.1 只有一个 `/health` 端点，它将进程状态和依赖状态混在一起：
+## 本阶段目标
 
-```python
-@app.get("/health")
-def health_check():
-    return {
-        "status": "ok",
-        "redis_status": redis_health.status.value,  # 可能是启动时快照
-    }
-```
+把健康检查拆成 live 和 ready 两类，让编排系统能准确判断“进程是否活着”和“依赖是否可用”。
 
-问题：
-- Docker/K8s 需要区分"进程还活着"和"服务可以接收请求"。
-- Redis 的 `redis_status` 可能是启动时的快照，无法反映运行中断连。
+这一阶段解决的是“服务明明在跑，为什么不能接流量”。
 
-## 核心概念
+## 本次完成内容
 
-### Liveness vs Readiness
+- 新增 `/live`。
+- 新增 `/ready`。
+- 保留 `/health` 作为兼容入口。
+- 在 `/ready` 中实时检查 Redis 状态。
 
-| 检查 | 端点 | 含义 | 失败动作 |
-|------|------|------|---------|
-| **Liveness** | `/live` | 进程还活着吗？ | 重启容器 |
-| **Readiness** | `/ready` | 能接收请求吗？ | 从负载均衡中移除 |
+## 涉及文件
 
-```
-例如：
-- /live → 200  → 容器继续运行
-- /ready → 503 → 负载均衡停止向此实例转发请求（但容器不重启）
-```
+- [src/customer_service/main.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/main.py)
+- [src/customer_service/concurrency/redis_client.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/redis_client.py)
 
-### 为什么 /ready 返回 503 而非 200 + false？
+## Python / FastAPI 知识点
 
-HTTP 状态码是负载均衡器和容器编排系统判断服务健康的直接信号：
+### 1. Liveness 和 Readiness
 
-```python
-# K8s readiness probe 配置
-readinessProbe:
-  httpGet:
-    path: /ready
-    port: 8001
-  # 返回 2xx/3xx 视为健康，其他视为不健康
-```
+- `/live`：进程还活着吗？
+- `/ready`：现在能接请求吗？
 
-如果返回 200 但在 JSON 中标记 `"ready": false`，K8s 会认为服务健康，
-不会将其从 Service 端点中移除，达不到目的。
+这两个问题不是一回事。
 
-### /health 的兼容性
+### 2. `503` 的意义
 
-保留 `/health` 作为向后兼容入口，但它现在是 `/live` + `/ready` 的组合：
+`/ready` 在依赖不可用时应该返回 503，而不是 `200 + false`，因为编排系统依赖 HTTP 状态码做判断。
 
-```python
-@app.get("/health")
-def health_check():
-    return {
-        "status": "ok",           # 进程存活
-        "redis_status": "...",    # 依赖状态
-    }
-```
+### 3. `/health` 的兼容性
 
-## 相关文件
+保留 `/health` 作为兼容入口，但它不应替代 `/ready`。
 
-- `src/customer_service/main.py` — /live、/ready、/health 端点定义
-- `src/customer_service/concurrency/redis_client.py` — RedisHealthStatus
-
-## 测试验证
+## 调试命令
 
 ```powershell
-# /live - 不依赖 Redis，始终返回 200
 curl http://localhost:8001/live
-
-# /ready - 实时检查 Redis
 curl http://localhost:8001/ready
-# 当 Redis 不可用时返回 503
 ```
+
+## 常见错误
+
+### 1. Redis 断了但服务还被认为健康
+
+说明 readiness 检查没有实时查询依赖状态。
+
+### 2. `/ready` 返回 200 但实际上不可用
+
+说明应该让状态码承担“可用/不可用”的判断，而不是只靠 JSON 字段。
+
+## 排查思路
+
+先确认是进程本身挂了，还是 Redis 等依赖失效，再看是不是健康检查端点设计错了。
+
+## 验收结果
+
+本阶段完成了 live/readiness 分离，让外部编排系统可以更准确地管理实例流量。

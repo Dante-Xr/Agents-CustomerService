@@ -1,25 +1,50 @@
-# 阶段 15：真实 Redis 集成测试学习记录
+# 阶段 15 学习记录：真实 Redis 集成测试
+
+- 版本：v0.2.0
+- 开发日期：2026-05-29
+- 关联任务：阶段 15 - 真实 Redis 集成测试
 
 ## 本阶段目标
 
-本阶段补齐真实 Redis server 可用时的集成测试。之前 Redis-backed 逻辑主要通过 FakeRedis 验证语义，本阶段新增 `integration` marker，让测试可以在本机 Redis、Docker Redis 或远程测试 Redis 可用时执行。
+补上“真实 Redis server 可用时”的集成测试路径，避免所有 Redis 逻辑都只停留在 FakeRedis 或内存模拟。
 
-## Python 知识点
+## 本次完成内容
 
-- `pytest.importorskip("redis")` 可以在依赖缺失时跳过测试，而不是让测试失败。
-- fixture 可以用 `yield` 包裹资源生命周期，在 `finally` 中做清理。
-- 使用 `uuid.uuid4().hex` 生成测试 namespace，可以避免不同测试运行之间的 Redis key 冲突。
-- `dataclass(frozen=True)` 适合表达只读测试上下文，减少测试中误改状态。
+- 为真实 Redis 集成测试补充测试入口。
+- 引入 `integration` marker。
+- 支持 Redis 可用时运行更接近真实环境的验证。
+- 支持 Redis 不可用时安全跳过。
+
+## 涉及文件
+
+- [tests/test_real_redis_integration.py](D:/coding/codex-project/Agents/CustomerService/tests/test_real_redis_integration.py)
+- [src/customer_service/concurrency/redis_client.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/concurrency/redis_client.py)
+- [tests/](D:/coding/codex-project/Agents/CustomerService/tests)
+
+## Python / Redis 知识点
+
+### 1. `pytest.importorskip("redis")`
+
+环境里没有安装 `redis` 包时，测试应该跳过，而不是硬失败。
+
+### 2. fixture 的 `yield`
+
+真实 Redis 集成测试通常需要创建临时 key、跑测试、最后清理 key。
+
+### 3. UUID 命名空间
+
+用 `uuid.uuid4().hex` 生成测试 namespace，可以避免不同测试之间 key 冲突。
 
 ## Redis 调试知识点
 
-真实 Redis 集成测试覆盖三类 key：
+真实 Redis 集成测试通常覆盖：
 
-- `cs:queue:{namespace}`：队列 list。
-- `cs:task:{tenant_id}:{task_id}` 与 `cs:result:{tenant_id}:{task_id}`：任务和结果。
-- `cs:semaphore:tenant:{tenant_id}:llm:{token_id}`：LLM 并发令牌。
+- 队列 key
+- 任务状态 key
+- 结果 key
+- 租户级并发令牌 key
 
-测试结束时使用 `scan_iter(match=f"*{namespace}*")` 找到本次测试创建的 key 并删除。生产代码中不建议频繁使用全量扫描；这里仅用于测试清理。
+这些 key 让我们更接近真实运行时的状态模型。
 
 ## 调试命令
 
@@ -27,21 +52,31 @@
 $env:CUSTOMER_SERVICE_REDIS_URL="redis://127.0.0.1:6379/0"
 python -m pytest -q -m integration
 python -m pytest -q tests/test_real_redis_integration.py
-```
-
-如果 Redis 没启动，测试会显示 skipped。先运行：
-
-```powershell
 .\scripts\dev\check_redis.ps1
 ```
 
 ## 常见错误
 
-- Redis server 未启动：测试被 skip，提示连接失败。
-- Redis URL 指向错误库：检查 `CUSTOMER_SERVICE_REDIS_URL`。
-- 测试 key 残留：可使用 `redis-cli keys "*integration-*"` 检查，再谨慎删除。
-- limiter snapshot 不为 0：通常是测试前存在同 namespace 的残留 key；正常情况下 UUID namespace 会避免这个问题。
+### 1. Redis server 未启动
 
-## 与 Docker 的关系
+测试会 skip 或连接失败，这通常是环境问题。
 
-本阶段不要求 Docker。Redis 可以来自本机安装、Memurai、Docker Redis 或其他测试 Redis 实例。Docker Compose 仍属于可选部署验收。
+### 2. Redis URL 指向错误
+
+检查 `CUSTOMER_SERVICE_REDIS_URL`、端口、host 和数据库编号。
+
+### 3. 测试 key 残留
+
+如果没有做好 namespace 清理，下次测试可能会误读旧数据。
+
+### 4. `redis` Python 包未安装
+
+先运行 `pip install -e .[dev]`。
+
+## 排查思路
+
+先确认 Redis 服务、Python 包和 URL 配置都正常，再看测试 namespace 有没有清理干净。
+
+## 验收结果
+
+本阶段完成了真实 Redis 集成测试路径，为本机开发和并发排查提供了更接近真实运行的验证手段。

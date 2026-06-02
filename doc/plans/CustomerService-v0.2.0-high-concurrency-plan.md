@@ -2,6 +2,19 @@
 
 > 面向执行代理的要求：实施本计划时，应继续遵循 v0.1.0 的双代码规范。所有生产代码写入 `src/`，同步维护 `learning-code/` 学习镜像，并为每个阶段补充中文学习记录。
 
+
+## 关联文档
+- [高并发规格说明](../specs/customer-service-agent/v0.2.0-high-concurrency-spec.md)
+- [高并发任务清单](../specs/customer-service-agent/v0.2.0-high-concurrency-tasks.md)
+- [开发审计](../documents/CustomerService-v0.2.0-development-audit.md)
+
+## 当前状态
+
+v0.2.0 的代码主线已经完成到 Redis-backed queue/store/limiter、主应用装配、worker 入口、非 Docker 本机启动和真实 Redis integration 测试框架。当前剩余的主要是环境验收与联动验证，不再是高并发骨架本身的缺口。
+
+## 下一步
+
+下一步应优先按 [开发审计导航页](../documents/CustomerService-v0.2.0-development-audit.md) 继续做环境验证，再衔接 v0.2.1 的非 Docker 本机启动说明和真实 Redis 集成验证。
 ## 1. 阶段目标
 
 v0.2.0 的目标是把 CustomerService 从 v0.1.0 的单进程同步客服服务，升级为具备高并发连接保护、任务排队、限流、背压和 worker 消费能力的可插拔智能客服服务。
@@ -51,4 +64,4 @@ v0.3.0 或后续版本再引入云原生全套，包括 API Gateway、K8s、多�
 
 ## 8. 当前实现状态（2026-05-31）
 
-v0.2.0 当前完成了高并发基础结构、Redis-backed 队列/状态/限流集成、非 Docker 本机启动方案和真实 Redis integration 测试框架。尚未完成的是 Docker daemon 实机 build/run、Docker Compose 联动验收，以及 Redis server 可用环境下的 integration 实机执行。详见 `doc/documents/CustomerService-v0.2.0-development-audit.md`。
+v0.2.0 当前完成了高并发基础结构、Redis-backed 队列/状态/限流集成、非 Docker 本机启动方案和真实 Redis integration 测试框架。尚未完成的是 Docker daemon 实机 build/run、Docker Compose 联动验收，以及 Redis server 可用环境下的 integration 实机执行。详见 [CustomerService-v0.2.0-development-audit.md](../documents/CustomerService-v0.2.0-development-audit.md)。

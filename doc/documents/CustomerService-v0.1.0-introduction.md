@@ -247,6 +247,6 @@ v0.1.0 的目标不是一次性完成完整商业客服平台，而是先建立�
 
 - `doc/specs/customer-service-agent/v0.1.0-checklist.md`
 - `doc/specs/customer-service-agent/v0.1.0-spec.md`
-- `doc/specs/customer-service-agent/v0.1.0-task.md`
+- `doc/specs/customer-service-agent/v0.1.0-tasks.md`
 - `doc/plans/CustomerService-v0.1.0-plan.md`
 - `doc/documents/CustomerService-v0.1.0-introduction.md`

@@ -4,6 +4,19 @@
 计划日期：2026-06-01
 计划来源：架构、安全、SRE 三视角评审
 
+
+## 关联文档
+- [工程加固规格说明](../specs/customer-service-agent/v0.2.2-engineering-hardening-spec.md)
+- [工程加固任务清单](../specs/customer-service-agent/v0.2.2-engineering-hardening-tasks.md)
+- [工程评审](../documents/CustomerService-v0.2.2-engineering-review.md)
+
+## 当前状态
+
+v0.2.2 已经从“工程问题识别”推进到“可执行加固清单”阶段。当前最重要的是把 P0 行动项按顺序落地，尤其是认证、SecurityContext、Redis 原子性、async 阻塞和 worker 可靠消费。
+
+## 下一步
+
+下一步应直接跟随 [工程加固规格说明](../specs/customer-service-agent/v0.2.2-engineering-hardening-spec.md) 与 [工程加固任务清单](../specs/customer-service-agent/v0.2.2-engineering-hardening-tasks.md) 执行，并以 [工程评审](../documents/CustomerService-v0.2.2-engineering-review.md) 作为优先级依据。
 ## 阶段目标
 
 v0.2.2 的目标是把 CustomerService 从“功能可演示、高并发结构雏形”推进到“具备基础安全边界、可靠队列语义和可运行性基线”的状态。
@@ -152,7 +165,7 @@ v0.2.2 的目标是把 CustomerService 从“功能可演示、高并发结构�
 
 ## 文档要求
 
-- 每个阶段继续同步 `doc/documents/learning-notes/`。
+- 每个阶段继续同步 [学习记录索引](../documents/learning-notes/README.md)。
 - 运行版代码保持中文文件头。
 - 学习镜像代码继续按 `learning-code/` 同步。
 - 本阶段新增安全和 SRE 术语解释，方便学习 Python/FastAPI/LangChain/Redis 的工程化实践。

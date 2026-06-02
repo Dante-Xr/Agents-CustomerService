@@ -1,22 +1,32 @@
 # 阶段 11 学习记录：Docker 打包
 
-版本：v0.1.0
-开发日期：2026-05-27
-关联任务：阶段 11 - Docker 打包
+- 版本：v0.1.0
+- 开发日期：2026-05-27
+- 关联任务：阶段 11 - Docker 打包
 
 ## 本阶段目标
 
-本阶段为 CustomerService 项目添加 Docker 打包支持。通过 Dockerfile 和 docker-compose 实现容器化部署，确保服务可以在任何支持 Docker 的环境中一致运行。
+为 CustomerService 项目加入 Docker 打包支持，让服务可以在支持 Docker 的环境中保持一致运行。
 
-完成内容：
+这一阶段的意义是把“本机可以跑”变成“容器里也能稳定跑”，为后续部署和环境一致性打基础。
+
+## 本次完成内容
 
 - 新增 `Dockerfile`。
 - 新增 `.dockerignore`。
 - 新增 `docker-compose.example.yml`。
 - 更新 `README.md` 添加 Docker build、run 和 compose 说明。
-- 新增 `tests/test_docker_packaging.py`，验证 Docker 配置静态检查。
+- 新增 `tests/test_docker_packaging.py`。
 
-## Dockerfile 要点
+## 涉及文件
+
+- [Dockerfile](D:/coding/codex-project/Agents/CustomerService/Dockerfile)
+- [.dockerignore](D:/coding/codex-project/Agents/CustomerService/.dockerignore)
+- [docker-compose.example.yml](D:/coding/codex-project/Agents/CustomerService/docker-compose.example.yml)
+- [README.md](D:/coding/codex-project/Agents/CustomerService/README.md)
+- [tests/test_docker_packaging.py](D:/coding/codex-project/Agents/CustomerService/tests/test_docker_packaging.py)
+
+## Docker 知识点
 
 ### 1. 基础镜像
 
@@ -24,7 +34,7 @@
 FROM python:3.11-slim AS runtime
 ```
 
-使用 `python:3.11-slim` 减小镜像体积，FastAPI 和 LangChain 都可以正常运行。
+使用 `python:3.11-slim` 可以减小镜像体积，同时满足 FastAPI 和 LangChain 的运行要求。
 
 ### 2. 环境变量
 
@@ -35,12 +45,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     CUSTOMER_SERVICE_CONFIG_FILE=/app/config.yaml
 ```
 
-说明：
-
-- `PYTHONDONTWRITEBYTECODE=1`：不生成 `.pyc` 文件。
-- `PYTHONUNBUFFERED=1`：日志实时输出，不缓冲。
-- `PIP_NO_CACHE_DIR=1`：不缓存 pip 下载，减小镜像体积。
-- `CUSTOMER_SERVICE_CONFIG_FILE`：指定配置文件路径。
+这些变量用于减少缓存、改善日志输出并指定配置文件路径。
 
 ### 3. 启动命令
 
@@ -48,93 +53,54 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
 ```
 
-使用 `0.0.0.0` 确保容器内外都可以访问服务。
+容器内部一般使用 `0.0.0.0` 监听，确保外部可以访问。
 
-## .dockerignore 要点
+## `.dockerignore` 知识点
 
-排除不需要进入镜像的文件：
+`.dockerignore` 用于排除不需要进入镜像的文件，例如：
 
-```
-__pycache__
-*.pyc
-.git
-.venv
-tests
-docs
-*.md
-.env
-.env.*
-!.env.example
-```
+- `__pycache__`
+- `*.pyc`
+- `.git`
+- `.venv`
+- `tests`
+- `docs`
+- `*.md`
+- `.env`
 
-只保留运行必需的代码和配置。
+这样可以缩小镜像体积。
 
-## docker-compose 要点
+## `docker-compose` 知识点
 
-```yaml
-services:
-  customer-service:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "8001:8001"
-    environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-    volumes:
-      - ./config.yaml:/app/config.yaml:ro
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-```
+compose 文件可以把 API、worker、Redis 等服务一起编排，便于本地验证整体流程。
 
-## Docker 调试命令
+## 调试命令
 
-构建镜像：
-
-```bash
+```powershell
 docker build -t customer-service-agent:v0.1.0 .
-```
-
-运行容器：
-
-```bash
-docker run -p 8001:8001 \
-  -e OPENAI_API_KEY=$OPENAI_API_KEY \
-  -v $(pwd)/config.yaml:/app/config.yaml:ro \
-  customer-service-agent:v0.1.0
-```
-
-使用 docker-compose 启动：
-
-```bash
+docker run -p 8001:8001 -e OPENAI_API_KEY=$OPENAI_API_KEY -v $(pwd)/config.yaml:/app/config.yaml:ro customer-service-agent:v0.1.0
 docker compose -f docker-compose.example.yml up -d
-```
-
-查看容器日志：
-
-```bash
 docker logs -f <container_id>
 ```
 
-进入容器调试：
-
-```bash
-docker exec -it <container_id> /bin/bash
-```
-
-## 常见错误与排查
+## 常见错误
 
 ### 1. Docker daemon 未运行
 
-如果 `docker --version` 能返回版本，但 `docker build` 报 `npipe:////./pipe/docker_engine`，说明 Docker CLI 已安装但 Docker daemon 没有运行。需要启动 Docker Desktop 或配置 Docker Engine。
+如果 `docker --version` 有输出，但 `docker build` 报 `npipe:////./pipe/docker_engine`，说明只有 CLI 安装成功，daemon 没有启动。
 
 ### 2. 镜像构建失败
 
-检查 Dockerfile 语法和基础镜像是否可访问。国内环境可能需要配置镜像加速。
+检查 Dockerfile 语法、基础镜像、依赖安装和网络环境。
 
 ### 3. 容器无法启动
 
-检查端口是否被占用，配置文件路径是否正确，环境变量是否已设置。
+检查端口占用、配置文件挂载路径、环境变量是否正确。
+
+## 排查思路
+
+先区分问题是出在“构建阶段”还是“运行阶段”，再看是镜像内容、环境变量还是 daemon 状态。
+
+## 验收结果
+
+本阶段完成了 Docker 打包和 compose 示例，为后续容器化部署演练打下了基础。

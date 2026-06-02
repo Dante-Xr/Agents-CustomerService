@@ -1,4 +1,4 @@
-﻿# CustomerService v0.1.0 开发计划
+# CustomerService v0.1.0 开发计划
 
 > **面向执行代理的要求：** 实施本计划时，应使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans`，并按任务逐项执行。所有步骤使用 checkbox 追踪。
 
@@ -10,6 +10,21 @@
 
 ---
 
+
+## 关联文档
+- [项目介绍](../documents/CustomerService-v0.1.0-introduction.md)
+- [规格说明](../specs/customer-service-agent/v0.1.0-spec.md)
+- [任务清单](../specs/customer-service-agent/v0.1.0-tasks.md)
+- [代码注释标准](../documents/CustomerService-v0.1.0-code-comment-standard.md)
+- [验收说明](../documents/CustomerService-v0.1.0-release-acceptance.md)
+
+## 当前状态
+
+v0.1.0 是 CustomerService 的基础版本计划，后续的 v0.2.0 和 v0.2.2 都是在这个版本之上继续扩展并加固。当前仓库已经形成了独立服务、双代码规范、学习记录和阶段化文档结构，因此这份计划更适合作为基础规格和历史执行路径参考。
+
+## 下一步
+
+如果按这份计划继续阅读，建议直接跳到 [v0.1.0 规格说明](../specs/customer-service-agent/v0.1.0-spec.md) 和 [v0.1.0 任务清单](../specs/customer-service-agent/v0.1.0-tasks.md)，再结合 [项目介绍](../documents/CustomerService-v0.1.0-introduction.md) 理解基础边界。
 ## 1. 范围
 
 v0.1.0 覆盖以下需求：
@@ -55,7 +70,7 @@ doc/
     └── customer-service-agent/
         ├── v0.1.0-checklist.md
         ├── v0.1.0-spec.md
-        └── v0.1.0-task.md
+        └── v0.1.0-tasks.md
 ```
 
 建议实现布局：

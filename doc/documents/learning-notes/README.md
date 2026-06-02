@@ -18,18 +18,30 @@
 10. `phase-10-solosales-integration.md`：SoloSales 接入、安全代理、宿主站上下文。
 11. `phase-11-docker-packaging.md`：Dockerfile、Compose、容器启动说明。
 12. `phase-12-test-acceptance.md`：pytest、ruff、健康检查、Docker 环境检查。
-13. `phase-14-high-concurrency-architecture.md`：高并发架构、Redis 队列、worker、限流器。
-14. `phase-15-real-redis-integration.md`：真实 Redis 集成、RedisClient、健康检查。
-15. `phase-16-api-authentication.md`：**v0.2.2 新增** — API 认证基线、FastAPI Depends、Bearer Token。
-16. `phase-17-security-context.md`：**v0.2.2 新增** — SecurityContext、多租户认证边界、tenant 绑定。
-17. `phase-18-idempotency-key-hash.md`：**v0.2.2 新增** — 幂等键 SHA-256 hash 化、PII 防护。
-18. `phase-19-redis-atomicity.md`：**v0.2.2 新增** — Redis Lua 脚本原子入队、并发安全。
-19. `phase-20-health-checks.md`：**v0.2.2 新增** — /live 与 /ready 健康检查拆分。
-20. `phase-21-worker-reliable-consumption.md`：**v0.2.2 新增** — Worker 可靠消费、processing queue、retry、DLQ。
+13. `phase-13-gap-explanation.md`：编号缺口说明、阅读衔接。
+14. `phase-14-high-concurrency-architecture.md`：高并发架构、Redis 队列、worker、限流器。
+15. `phase-15-real-redis-integration.md`：真实 Redis 集成、RedisClient、健康检查。
+16. `phase-16-api-authentication.md`：**v0.2.2 新增** — API 认证基线、FastAPI Depends、Bearer Token。
+17. `phase-17-security-context.md`：**v0.2.2 新增** — SecurityContext、多租户认证边界、tenant 绑定。
+18. `phase-18-idempotency-key-hash.md`：**v0.2.2 新增** — 幂等键 SHA-256 hash 化、PII 防护。
+19. `phase-19-redis-atomicity.md`：**v0.2.2 新增** — Redis Lua 脚本原子入队、并发安全。
+20. `phase-20-health-checks.md`：**v0.2.2 新增** — /live 与 /ready 健康检查拆分。
+21. `phase-21-worker-reliable-consumption.md`：**v0.2.2 新增** — Worker 可靠消费、processing queue、retry、DLQ。
+22. `phase-22-request-lifecycle.md`：**文档整改新增** — 请求生命周期总览、API 到 worker 的完整主线。
+23. `phase-23-redis-key-and-state-machine.md`：**文档整改新增** — Redis key 语义、任务状态机、幂等和并发令牌。
+24. `phase-24-test-map.md`：**文档整改新增** — 测试地图、单测 / 集成 / 验收的区别。
+25. `learning-note-template.md`：**文档整改新增** — 阶段学习记录统一模板。
+26. `naming-and-terms.md`：**文档整改新增** — 术语与命名约定，统一宿主站、tenant、worker、LLM、Redis 的写法。
+
+> 说明：当前索引中还没有单独的 `phase-13` 文档，这是本轮文档整改的待补项之一。阅读时可以先按 `phase-12 -> phase-14` 继续，不影响理解主线演进。
 
 ## 每篇学习记录应包含什么
 
 每篇学习记录建议包含：本阶段目标、本次完成内容、涉及文件、Python 知识点、FastAPI 或 LangChain 知识点、调试命令、常见错误、排查思路和验收结果。
+
+## 术语约定
+
+建议先读 [naming-and-terms.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/naming-and-terms.md)，再阅读各阶段文档。这样能统一理解宿主站、租户、worker、LLM、LangChain 和 Redis 的写法。
 
 ## 常用调试命令
 

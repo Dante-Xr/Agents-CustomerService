@@ -1,14 +1,16 @@
 # 阶段 3 学习记录：多模型工厂
 
-版本：v0.1.0  
-开发日期：2026-05-26  
-关联任务：阶段 3 - 多模型工厂
+- 版本：v0.1.0
+- 开发日期：2026-05-26
+- 关联任务：阶段 3 - 多模型工厂
 
 ## 本阶段目标
 
-本阶段实现统一的 LLM 模型创建入口，让客服业务代码不直接依赖某一个模型供应商。
+实现统一的 LLM 模型创建入口，让业务代码不直接依赖某一个模型供应商。
 
-完成内容：
+这样做的意义是：后续如果要在 OpenAI、Gemini、DeepSeek、GLM、MiniMax 之间切换，不需要改业务编排逻辑，只需要改配置和工厂映射。
+
+## 本次完成内容
 
 - 新增 `src/customer_service/llm/base.py`。
 - 新增 `src/customer_service/llm/factory.py`。
@@ -16,6 +18,13 @@
 - 同步新增 `learning-code/customer_service/llm/` 学习镜像。
 - 支持 `fake`、`openai`、`gemini`、`deepseek`、`glm`、`minimax` provider 映射。
 - `fake` 模型不访问网络、不需要真实 API key，专门用于测试。
+
+## 涉及文件
+
+- [src/customer_service/llm/base.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/llm/base.py)
+- [src/customer_service/llm/factory.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/llm/factory.py)
+- [tests/test_llm_factory.py](D:/coding/codex-project/Agents/CustomerService/tests/test_llm_factory.py)
+- [learning-code/customer_service/llm/](D:/coding/codex-project/Agents/CustomerService/learning-code/customer_service/llm)
 
 ## Python 知识点
 
@@ -36,22 +45,21 @@ model = create_chat_model(config)
 优点：
 
 - 自动生成初始化方法。
-- 自动生成调试友好的字符串表示。
+- 自动生成可调试的字符串表示。
 - `frozen=True` 防止运行期意外修改 provider 映射。
 
 ### 3. 延迟导入
 
-真实模型依赖只在创建真实 provider 时导入：
+真实模型依赖只在创建具体 provider 时导入：
 
 ```python
 module = importlib.import_module(spec.package)
 ```
 
-这样做的好处：
+这样可以避免：
 
-- 没有安装 LangChain 依赖时，`fake` 测试仍可运行。
-- 不同供应商的依赖不会在服务启动时全部加载。
-- 依赖缺失时可以抛出更清晰的 `LLMProviderError`。
+- 没装某个 provider 包时整个服务都启动失败
+- 所有 provider 依赖在启动时一次性加载
 
 ## LangChain 知识点
 
@@ -61,103 +69,54 @@ LangChain 的聊天模型通常提供类似 `invoke(...)` 的接口。后续客�
 
 ### 2. OpenAI-compatible
 
-DeepSeek、GLM、MiniMax 都可以通过 OpenAI 兼容协议接入，因此可以复用 `langchain_openai.ChatOpenAI`，只需要替换：
+DeepSeek、GLM、MiniMax 等模型可以通过 OpenAI 兼容协议接入，所以工厂里可以复用同一类模型包装器，只需区分：
 
 - `model`
 - `api_key`
 - `base_url`
 
-这也是为什么 provider 映射中它们的 `class_name` 都是 `ChatOpenAI`。
-
 ### 3. Gemini
 
-Gemini 使用独立 LangChain 集成包 `langchain_google_genai`，类名是 `ChatGoogleGenerativeAI`。它的 API key 参数名通常是 `google_api_key`，所以工厂里单独处理了 Gemini 参数。
+Gemini 使用独立的 LangChain 集成包，API key 参数名通常不同，需要在工厂里单独处理。
 
 ## fake LLM 的作用
 
 `FakeChatModel` 是本项目测试和教学用的模型。
 
-它的特点：
+它的特点是：
 
 - 不访问网络。
 - 不需要真实 API key。
 - 每次返回固定中文测试回复。
-- 会记录调用输入，方便排查业务流程是否真的调用了模型。
-
-测试示例：
-
-```python
-model = create_chat_model(LLMConfig(provider="fake", model="fake-chat-model"))
-assert model.invoke("你好") == "这是 fake-chat-model 的测试回复。"
-```
-
-## 配置方式
-
-`config.yaml.example` 中的 LLM 配置：
-
-```yaml
-llm:
-  provider: fake
-  model: fake-chat-model
-  base_url: null
-  api_key_env: CUSTOMER_SERVICE_LLM_API_KEY
-  timeout_seconds: 20
-  max_retries: 2
-```
-
-真实模型的 API key 不写入 YAML，而是通过 `api_key_env` 指定环境变量名。
+- 便于观察业务流程是否真的调用了模型。
 
 ## 调试命令
 
-### 查看 provider 映射
-
-```bash
+```powershell
 python -c "from src.customer_service.llm.factory import get_provider_spec; print(get_provider_spec('deepseek'))"
-```
-
-### 创建 fake 模型
-
-```bash
 python -c "from src.customer_service.core.config import LLMConfig; from src.customer_service.llm.factory import create_chat_model; m=create_chat_model(LLMConfig(provider='fake', model='fake-chat-model')); print(m.invoke('你好'))"
+python -m pytest -q tests/test_llm_factory.py
 ```
 
-### 测试缺失真实模型 API key
-
-```bash
-python -c "from src.customer_service.core.config import LLMConfig; from src.customer_service.llm.factory import create_chat_model; create_chat_model(LLMConfig(provider='openai', model='gpt-4o-mini'), environ={})"
-```
-
-预期会抛出：
-
-```text
-LLMProviderError: missing llm api key env: CUSTOMER_SERVICE_LLM_API_KEY
-```
-
-## 常见错误与排查
+## 常见错误
 
 ### 1. `unsupported llm provider`
 
-原因：`provider` 拼写错误，或尚未在 `_PROVIDER_SPECS` 中注册。
-
-排查：
-
-```bash
-python -c "from src.customer_service.llm.factory import get_provider_spec; print(get_provider_spec('deepseek'))"
-```
+原因：`provider` 拼写错误，或者还没有在 provider 映射表中注册。
 
 ### 2. `missing dependency for provider`
 
-原因：未安装对应 LangChain 集成包。
+原因：没有安装对应的 LangChain 集成包。
 
-例如 OpenAI-compatible provider 需要：
+例如 OpenAI-compatible provider 可能需要：
 
-```bash
+```powershell
 python -m pip install langchain-openai
 ```
 
-Gemini 需要：
+Gemini 可能需要：
 
-```bash
+```powershell
 python -m pip install langchain-google-genai
 ```
 
@@ -165,28 +124,15 @@ python -m pip install langchain-google-genai
 
 原因：真实模型需要 API key，但环境变量不存在。
 
-解决：
+## 排查思路
 
-```bash
-set CUSTOMER_SERVICE_LLM_API_KEY=your-key
-```
+遇到模型创建失败，先按这个顺序排查：
 
-PowerShell：
+1. provider 名称是否拼写正确。
+2. 对应依赖包是否安装。
+3. API key 环境变量是否存在。
+4. `base_url` 和模型名是否写对。
 
-```powershell
-$env:CUSTOMER_SERVICE_LLM_API_KEY="your-key"
-```
+## 验收结果
 
-## 日志样例
-
-后续接入日志后，模型创建成功可以输出：
-
-```text
-INFO llm provider=deepseek model=deepseek-chat openai_compatible=true
-```
-
-模型配置失败可以输出：
-
-```text
-ERROR llm failed reason="missing llm api key env: CUSTOMER_SERVICE_LLM_API_KEY"
-```
+本阶段完成了 LLM 创建入口统一化，为后续 Agent 编排、规则优先、模板兜底和多模型切换建立了基础。
