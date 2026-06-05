@@ -6,7 +6,7 @@
 ## 关联文档
 - [高并发规格说明](../specs/customer-service-agent/v0.2.0-high-concurrency-spec.md)
 - [高并发任务清单](../specs/customer-service-agent/v0.2.0-high-concurrency-tasks.md)
-- [开发审计](../documents/CustomerService-v0.2.0-development-audit.md)
+- [开发审计导航页](../documents/CustomerService-v0.2.0-development-audit.md)
 
 ## 当前状态
 
@@ -64,4 +64,4 @@ v0.3.0 或后续版本再引入云原生全套，包括 API Gateway、K8s、多�
 
 ## 8. 当前实现状态（2026-05-31）
 
-v0.2.0 当前完成了高并发基础结构、Redis-backed 队列/状态/限流集成、非 Docker 本机启动方案和真实 Redis integration 测试框架。尚未完成的是 Docker daemon 实机 build/run、Docker Compose 联动验收，以及 Redis server 可用环境下的 integration 实机执行。详见 [CustomerService-v0.2.0-development-audit.md](../documents/CustomerService-v0.2.0-development-audit.md)。
+v0.2.0 当前完成了高并发基础结构、Redis-backed 队列/状态/限流集成、非 Docker 本机启动方案和真实 Redis integration 测试框架。尚未完成的是 Docker daemon 实机 build/run、Docker Compose 联动验收，以及 Redis server 可用环境下的 integration 实机执行。详见 [开发审计导航页](../documents/CustomerService-v0.2.0-development-audit.md)。

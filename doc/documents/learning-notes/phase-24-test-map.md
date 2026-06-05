@@ -199,10 +199,10 @@ python -m ruff check src tests
 
 建议这样串起来读：
 
-1. [phase-22-request-lifecycle.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-22-request-lifecycle.md)
-2. [phase-23-redis-key-and-state-machine.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-23-redis-key-and-state-machine.md)
-3. [phase-21-worker-reliable-consumption.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-21-worker-reliable-consumption.md)
-4. [phase-20-health-checks.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-20-health-checks.md)
+1. [phase-22-request-lifecycle.md](./phase-22-request-lifecycle.md)
+2. [phase-23-redis-key-and-state-machine.md](./phase-23-redis-key-and-state-machine.md)
+3. [phase-21-worker-reliable-consumption.md](./phase-21-worker-reliable-consumption.md)
+4. [phase-20-health-checks.md](./phase-20-health-checks.md)
 
 ## 验收结果
 

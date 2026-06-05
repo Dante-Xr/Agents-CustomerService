@@ -2,7 +2,7 @@
 
 版本：v0.2.2
 日期：2026-06-02
-适用范围：`README.md`、[学习记录索引](../documents/learning-notes/README.md)、相关索引与学习路径文档
+适用范围：[README.md](../../README.md)、[学习记录索引](../documents/learning-notes/README.md)、相关索引与学习路径文档
 
 
 ## 关联文档
@@ -22,7 +22,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 当前项目文档已经形成一定规模，但存在三个明显问题：
 
-1. `README.md` 大面积中文乱码，可读性差，且对“模块存在”和“主流程已接入能力”的表达不够准确。
+1. [README.md](../../README.md) 大面积中文乱码，可读性差，且对“模块存在”和“主流程已接入能力”的表达不够准确。
 2. `learning-notes` 阶段文档质量不一致，部分早期文档存在乱码、入口说明过时、时间线断裂和内容混写问题。
 3. 学习路径不够连续，缺少把 API、认证、Redis 队列、worker、测试、部署串成一条完整理解路径的文档。
 
@@ -37,7 +37,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 整改后应达到以下状态：
 
-- `README.md` 可以作为项目首页入口使用。
+- [README.md](../../README.md) 可以作为项目首页入口使用。
 - `learning-notes` 的时间线和阶段编号清晰。
 - 核心学习文档不再乱码。
 - 文档明确区分“当前已接入主流程”和“模块存在但尚未接入”。
@@ -70,7 +70,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 ### 本次范围内
 
-- 修复 `README.md` 关键区块乱码和状态表达问题。
+- 修复 [README.md](../../README.md) 关键区块乱码和状态表达问题。
 - 修复关键 `learning-notes` 文档乱码。
 - 修正阶段编号和时间线说明。
 - 补一份完整的学习路径入口。
@@ -95,7 +95,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 ### 阶段 A：README 恢复可用
 
-目标：让 `README.md` 能作为项目首页阅读入口。
+目标：让 [README.md](../../README.md) 能作为项目首页阅读入口。
 
 任务：
 
@@ -106,11 +106,11 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
   - 已实现但未接入主流程的模块
   - 兼容入口与正式入口的关系
 - 删除或替换容易过时的静态统计项，例如固定测试数量。
-- 增加“按学习顺序阅读”章节，连接 `learning-notes/README.md`、`learning-code/`、`tests/`。
+- 增加“按学习顺序阅读”章节，连接 [learning-notes/README.md](../documents/learning-notes/README.md)、`learning-code/`、`tests/`。
 
 验收标准：
 
-- `README.md` 终端和编辑器中可正常阅读。
+- [README.md](../../README.md) 终端和编辑器中可正常阅读。
 - 首屏内容能准确回答“项目现在能做什么”和“项目怎么学”。
 
 ### 阶段 B：learning-notes 修复关键乱码与时间线
@@ -129,7 +129,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 - 修复乱码。
 - 清理旧入口说明或补充兼容入口解释。
 - 拆开 `phase-14` 中混入的后续阶段实施记录，避免一篇文档承载多条时间线。
-- 在 `learning-notes/README.md` 中解释 `phase-13` 缺失原因，或补出 `phase-13` 文档。
+- 在 [learning-notes/README.md](../documents/learning-notes/README.md) 中解释 `phase-13` 缺失原因，或补出 `phase-13` 文档。
 
 验收标准：
 
@@ -183,7 +183,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 ### P0
 
-- 修复 `README.md` 关键乱码和错误状态表达。
+- 修复 [README.md](../../README.md) 关键乱码和错误状态表达。
 - 修复 4 篇关键 `learning-notes` 文档乱码。
 - 解释或补齐 `phase-13`，修正阶段时间线断层。
 - 统一说明正式入口与兼容入口。
@@ -202,7 +202,7 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 ## 建议执行顺序
 
-1. 先修 `README.md`。
+1. 先修 [README.md](../../README.md)。
 2. 再修 4 篇关键乱码 `learning-notes`。
 3. 然后补 `phase-13` 或补说明。
 4. 再新增桥接型文档。
@@ -212,6 +212,6 @@ README、learning-notes 索引和多篇阶段文档已经完成第一轮收口�
 
 - 终端读取文档时不再出现大面积乱码。
 - README 能准确反映当前代码真实能力。
-- `learning-notes/README.md` 的阶段路径连续、可解释。
+- [learning-notes/README.md](../documents/learning-notes/README.md) 的阶段路径连续、可解释。
 - 新增桥接文档能把学习路径串起来。
 - 文档审查后，不再出现“模块存在但误写成主流程已接入”的问题。

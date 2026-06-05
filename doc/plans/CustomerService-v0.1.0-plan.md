@@ -93,7 +93,7 @@ Dockerfile
 .env.example
 config.yaml.example
 pyproject.toml
-README.md
+- [README.md](../../README.md)
 ```
 
 ## 3. 安全架构
@@ -467,7 +467,7 @@ src/
 └── customer_service/          # 运行版源码，唯一用于测试、打包、部署的代码
 learning-code/
 └── customer_service/          # 学习镜像代码，与 src 同结构、同行为，但包含详细中文解释注释
-doc/documents/learning-notes/  # 学习记录，沉淀 Python、FastAPI、LangChain 调试和分析过程
+- [learning-notes/README.md](../documents/learning-notes/README.md)  # 学习记录，沉淀 Python、FastAPI、LangChain 调试和分析过程
 tests/                         # 只测试 src，不测试 learning-code
 ```
 
@@ -524,7 +524,7 @@ def create_chat_model(config: LLMConfig) -> BaseChatModel:
 ### 12.4 学习文档规则
 
 - [ ] 每个开发阶段必须补充学习记录。
-- [ ] 学习记录放在 `doc/documents/learning-notes/`。
+- [ ] 学习记录放在 [learning-notes/README.md](../documents/learning-notes/README.md)。
 - [ ] 学习记录必须包含本阶段 Python 知识点、LangChain 知识点、调试命令、常见错误、日志样例和排查思路。
 - [ ] 学习文档用于解释思路和调试过程，不替代代码注释。
 
@@ -533,10 +533,10 @@ def create_chat_model(config: LLMConfig) -> BaseChatModel:
 以下要求适用于所有开发任务：
 
 - [ ] 本阶段修改 `src/` 中的运行版代码。
-- [ ] 同步更新 `learning-code/` 中对应学习镜像代码。
+- [ ] 同步更新 [learning-code/](../../learning-code/) 中对应学习镜像代码。
 - [ ] 为运行版源码补齐中文文件头。
 - [ ] 为学习镜像代码补齐详细中文解释注释。
-- [ ] 在 `doc/documents/learning-notes/` 中补充本阶段学习记录。
+- [ ] 在 [learning-notes/README.md](../documents/learning-notes/README.md) 中补充本阶段学习记录。
 - [ ] 运行测试时只针对 `src/` 和 `tests/`：`pytest`、`ruff check src tests`。
-- [ ] 确认 `learning-code/` 没有被 Docker、pytest、运行入口引用。
+- [ ] 确认 [learning-code/](../../learning-code/) 没有被 Docker、pytest、运行入口引用。
 

@@ -41,7 +41,7 @@
 
 ## 术语约定
 
-建议先读 [naming-and-terms.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/naming-and-terms.md)，再阅读各阶段文档。这样能统一理解宿主站、租户、worker、LLM、LangChain 和 Redis 的写法。
+建议先读 [naming-and-terms.md](./naming-and-terms.md)，再阅读各阶段文档。这样能统一理解宿主站、租户、worker、LLM、LangChain 和 Redis 的写法。
 
 ## 常用调试命令
 

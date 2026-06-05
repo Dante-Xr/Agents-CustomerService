@@ -233,10 +233,10 @@ redis-cli keys "cs:*"
 
 建议把这篇文档和下面几篇一起读：
 
-1. [phase-22-request-lifecycle.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-22-request-lifecycle.md)
-2. [phase-21-worker-reliable-consumption.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-21-worker-reliable-consumption.md)
-3. [phase-18-idempotency-key-hash.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-18-idempotency-key-hash.md)
-4. [phase-19-redis-atomicity.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-19-redis-atomicity.md)
+1. [phase-22-request-lifecycle.md](./phase-22-request-lifecycle.md)
+2. [phase-21-worker-reliable-consumption.md](./phase-21-worker-reliable-consumption.md)
+3. [phase-18-idempotency-key-hash.md](./phase-18-idempotency-key-hash.md)
+4. [phase-19-redis-atomicity.md](./phase-19-redis-atomicity.md)
 
 ## 验收结果
 

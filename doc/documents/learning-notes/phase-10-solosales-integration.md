@@ -20,7 +20,7 @@
 ## 涉及文件
 
 - [README.md](D:/coding/codex-project/Agents/CustomerService/README.md)
-- [doc/documents/learning-notes/phase-04-security-redaction.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-04-security-redaction.md)
+- [phase-04-security-redaction.md](./phase-04-security-redaction.md)
 - [src/customer_service/adapters/solosales.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/adapters/solosales.py)
 - [src/customer_service/adapters/knowledge_host.py](D:/coding/codex-project/Agents/CustomerService/src/customer_service/adapters/knowledge_host.py)
 

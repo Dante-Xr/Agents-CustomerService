@@ -207,10 +207,10 @@ python -m pytest -q tests/test_redis_backed_concurrency.py
 
 建议读法是：
 
-1. 先看 [phase-09-chat-api.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-09-chat-api.md)
+1. 先看 [phase-09-chat-api.md](./phase-09-chat-api.md)
 2. 再看本篇请求生命周期
-3. 然后看 [phase-23-redis-key-and-state-machine.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-23-redis-key-and-state-machine.md)
-4. 最后看 [phase-24-test-map.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-24-test-map.md)
+3. 然后看 [phase-23-redis-key-and-state-machine.md](./phase-23-redis-key-and-state-machine.md)
+4. 最后看 [phase-24-test-map.md](./phase-24-test-map.md)
 
 ## 验收结果
 

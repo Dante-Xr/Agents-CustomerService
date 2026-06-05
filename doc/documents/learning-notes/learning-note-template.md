@@ -2,7 +2,7 @@
 
 下面的模板用于 `doc/documents/learning-notes/` 中的阶段学习记录。新文档优先按这个结构编写，后续再按需要增减小节。
 
-写新文档之前，先读 [naming-and-terms.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/naming-and-terms.md)，统一宿主站、租户、worker、LLM、LangChain 和 Redis 的写法。
+写新文档之前，先读 [naming-and-terms.md](./naming-and-terms.md)，统一宿主站、租户、worker、LLM、LangChain 和 Redis 的写法。
 
 ## 基本信息
 

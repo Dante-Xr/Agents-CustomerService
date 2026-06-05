@@ -15,7 +15,7 @@
 - 创建 `pyproject.toml`，声明运行依赖和开发依赖。
 - 创建 `.env.example` 和 `config.yaml.example`，为后续配置系统预留结构。
 - 创建 `src/customer_service/main.py`，提供 FastAPI 应用和 `/health` 健康检查。
-- 创建 `app/main.py`，兼容 `uvicorn app.main:app --port 8001` 启动方式。
+- 创建 `app/main.py`，兼容早期 `uvicorn app.main:app --port 8001` 启动方式；后续正式入口已统一为 `src.customer_service.main:app`。
 - 创建 `tests/test_health.py`，验证测试目录可被 pytest 发现。
 - 创建 `learning-code/customer_service/`，作为学习镜像代码。
 
@@ -86,7 +86,7 @@ def health_check() -> dict[str, str]:
 任务验收要求使用：
 
 ```bash
-uvicorn app.main:app --port 8001
+uvicorn src.customer_service.main:app --port 8001
 ```
 
 所以项目根目录下需要存在 `app/main.py`。但为了符合“双代码规范”，真正的业务代码放在 `src/customer_service/main.py`，`app/main.py` 只负责导入并暴露 `app`。
@@ -104,7 +104,7 @@ uvicorn app.main:app --port 8001
 ## 调试命令
 
 ```powershell
-python -m uvicorn app.main:app --port 8001
+python -m uvicorn src.customer_service.main:app --port 8001
 curl http://127.0.0.1:8001/health
 python -m pytest
 python -m ruff check src tests
@@ -121,7 +121,7 @@ python -m compileall app src tests
 
 ```powershell
 cd D:\coding\codex-project\Agents\CustomerService
-python -m uvicorn app.main:app --port 8001
+python -m uvicorn src.customer_service.main:app --port 8001
 ```
 
 ### 2. `ModuleNotFoundError: No module named 'fastapi'`
@@ -139,7 +139,7 @@ python -m pip install -e .[dev]
 如果 `8001` 被占用，可以临时换端口：
 
 ```powershell
-python -m uvicorn app.main:app --port 8002
+python -m uvicorn src.customer_service.main:app --port 8002
 ```
 
 ## 排查思路

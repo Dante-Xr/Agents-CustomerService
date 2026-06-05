@@ -16,8 +16,8 @@
 
 ## 涉及文件
 
-- [doc/documents/learning-notes/README.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/README.md)
-- [doc/documents/learning-notes/phase-13-gap-explanation.md](D:/coding/codex-project/Agents/CustomerService/doc/documents/learning-notes/phase-13-gap-explanation.md)
+- [学习记录索引](./README.md)
+- [phase-13-gap-explanation.md](./phase-13-gap-explanation.md)
 
 ## 说明
 

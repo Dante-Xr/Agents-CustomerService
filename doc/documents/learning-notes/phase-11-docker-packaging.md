@@ -50,7 +50,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 ### 3. 启动命令
 
 ```dockerfile
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["uvicorn", "src.customer_service.main:app", "--host", "0.0.0.0", "--port", "8001"]
 ```
 
 容器内部一般使用 `0.0.0.0` 监听，确保外部可以访问。
