@@ -1,7 +1,7 @@
 ﻿"""
 开发日期：2026-06-02
-版本号：v0.2.2
-关联任务：v0.2.2 M7 - Worker 可靠消费
+版本号：v0.2.3
+关联任务：v0.2.2 M7 - Worker 可靠消费 / v0.2.3 M8 - 运行期指标
 功能变化：
 1. TaskWorker 负责消费者逻辑，调度 LLM 任务执行。
 2. 执行成功记录 succeeded 和 result。
@@ -9,6 +9,8 @@
 4. 通过 LLM limiter 限制并发，超出上限时重新排队。
 5. v0.2.2 M7: 执行前重新读取任务状态，已取消任务跳过。
 6. v0.2.2 M7: 顶层异常不导致任务静默丢失，支持重试和死信队列。
+7. v0.2.3: 记录 failed、timeout、retry、rate_limited 和 dead_letter 指标。
+8. v0.2.3: 限流、重试、死信路径确认 processing 项，避免 Redis 残留。
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from typing import Protocol
 
 from src.customer_service.concurrency.limiters import InMemoryConcurrencyLimiter
 from src.customer_service.concurrency.queue import InMemoryTaskQueue
+from src.customer_service.concurrency.runtime_metrics import RuntimeMetrics
 from src.customer_service.concurrency.task_store import InMemoryTaskStore
 from src.customer_service.concurrency.tasks import ChatTask, TaskResult, TaskStatus
 from src.customer_service.service.customer_agent import CustomerAgent
@@ -59,12 +62,14 @@ class TaskWorker:
         agent: CustomerAgent,
         result_ttl_seconds: int,
         limiter: InMemoryConcurrencyLimiter | None = None,
+        metrics: RuntimeMetrics | None = None,
     ) -> None:
         self.queue = queue
         self.store = store
         self.agent = agent
         self.result_ttl_seconds = result_ttl_seconds
         self.limiter = limiter
+        self.metrics = metrics
 
     def run_once(self) -> WorkerRunResult:
         """消费一个任务并执行，供外层 worker 循环调用。"""
@@ -84,7 +89,9 @@ class TaskWorker:
         if self.limiter is not None:
             decision = self.limiter.acquire_llm(tenant_id=task.tenant_id, token_id=task.id)
             if not decision.allowed:
+                self._increment_metric("rate_limited_total")
                 self.queue.requeue_front(task)
+                self._ack_if_supported(task)
                 return WorkerRunResult.RATE_LIMITED
             token_acquired = True
 
@@ -121,8 +128,7 @@ class TaskWorker:
         )
 
         # M7: 确认任务完成
-        if hasattr(self.queue, 'ack'):
-            self.queue.ack(task)
+        self._ack_if_supported(task)
 
         return WorkerRunResult.PROCESSED
 
@@ -134,6 +140,7 @@ class TaskWorker:
         token_acquired: bool,
     ) -> WorkerRunResult:
         """M7: 处理任务失败，决定重试还是移入死信队列。"""
+        self._increment_metric("timeout_total" if status == TaskStatus.TIMEOUT else "failed_total")
         self.store.update_task_status(
             tenant_id=task.tenant_id,
             task_id=task.id,
@@ -149,10 +156,24 @@ class TaskWorker:
         if hasattr(self.queue, 'retry_or_dead_letter'):
             result = self.queue.retry_or_dead_letter(task)
             if result == "dead_lettered":
+                self._increment_metric("dead_letter_total")
+                self._ack_if_supported(task)
                 return WorkerRunResult.DEAD_LETTERED
+            self._increment_metric("retry_total")
+            self._ack_if_supported(task)
 
         # 降级：不支持重试的队列，直接返回失败
         return WorkerRunResult.FAILED if status == TaskStatus.FAILED else WorkerRunResult.TIMEOUT
+
+    def _increment_metric(self, name: str) -> None:
+        """递增运行期指标；未配置 metrics 时保持原行为。"""
+        if self.metrics is not None:
+            self.metrics.increment(name)
+
+    def _ack_if_supported(self, task: ChatTask) -> None:
+        """队列支持 ack 时清理 processing 项。"""
+        if hasattr(self.queue, "ack"):
+            self.queue.ack(task)
 
 
 def build_in_memory_worker(

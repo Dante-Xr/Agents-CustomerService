@@ -11,6 +11,7 @@
 
 from fastapi.testclient import TestClient
 
+from src.customer_service.concurrency.heartbeat import RedisWorkerHeartbeat
 from src.customer_service.core.config import (
     AppConfig,
     ConcurrencyConfig,
@@ -38,6 +39,11 @@ class FakeRedis:
         self.values[name] = value
         self.ttls[name] = time
         return True
+
+    def incrby(self, name: str, amount: int = 1) -> int:
+        value = int(self.values.get(name, "0")) + amount
+        self.values[name] = str(value)
+        return value
 
     def get(self, name: str):
         return self.values.get(name)
@@ -127,6 +133,11 @@ def test_create_app_mounts_tasks_and_metrics_when_redis_queue_enabled() -> None:
     metrics_response = client.get("/v1/metrics/concurrency", headers=AUTH_HEADERS)
     assert metrics_response.status_code == 200
     assert metrics_response.json()["data"]["queue_length"] == 1
+    runtime_metrics = metrics_response.json()["data"]["runtime_metrics"]
+    assert runtime_metrics["failed_total"] == 0
+    assert runtime_metrics["timeout_total"] == 0
+    assert runtime_metrics["retry_total"] == 0
+    assert runtime_metrics["degraded_total"] == 0
 
 
 def test_create_app_health_reports_redis_status_when_configured() -> None:
@@ -137,6 +148,26 @@ def test_create_app_health_reports_redis_status_when_configured() -> None:
 
     assert response.status_code == 200
     assert response.json()["redis_status"] == "available"
+
+
+def test_ready_and_metrics_include_worker_heartbeat_for_redis_queue() -> None:
+    """redis_queue 模式下 /ready 和 metrics 应暴露 worker 心跳状态。"""
+    redis = FakeRedis()
+    RedisWorkerHeartbeat(redis=redis, ttl_seconds=30, worker_id="worker-a").beat()
+    client = TestClient(create_app(config=_redis_queue_config(), redis=redis))
+
+    ready_response = client.get("/ready")
+    metrics_response = client.get("/v1/metrics/concurrency", headers=AUTH_HEADERS)
+
+    assert ready_response.status_code == 200
+    ready_payload = ready_response.json()
+    assert ready_payload["worker_heartbeat"]["alive"] is True
+    assert ready_payload["worker_heartbeat"]["worker_id"] == "worker-a"
+
+    assert metrics_response.status_code == 200
+    metrics_payload = metrics_response.json()
+    assert metrics_payload["data"]["worker_heartbeat"]["alive"] is True
+    assert metrics_payload["data"]["worker_heartbeat"]["worker_id"] == "worker-a"
 
 
 def test_create_app_degrades_llm_request_when_redis_is_unavailable() -> None:
@@ -154,6 +185,11 @@ def test_create_app_degrades_llm_request_when_redis_is_unavailable() -> None:
     assert payload["data"]["answer_mode"] == "fallback"
     assert payload["data"]["llm_used"] is False
     assert len(payload["data"]["answer"]) > 0
+
+    metrics_response = client.get("/v1/metrics/concurrency", headers=AUTH_HEADERS)
+    assert metrics_response.status_code == 200
+    runtime_metrics = metrics_response.json()["data"]["runtime_metrics"]
+    assert runtime_metrics["degraded_total"] == 1
 
 
 def test_create_app_keeps_rule_reply_when_redis_is_unavailable() -> None:

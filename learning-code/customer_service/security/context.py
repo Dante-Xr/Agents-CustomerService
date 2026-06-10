@@ -1,26 +1,13 @@
 ﻿"""
-开发日期：2026-06-02
-版本号：v0.2.2
-关联任务：v0.2.2 M2 - API 认证基线 / M3 - SecurityContext + tenant 绑定
-
-【学习要点】
-1. SecurityContext 是 FastAPI 中常用的一种模式：通过 dependency 将认证信息
-   封装为一个不可变的数据对象，注入到路由处理函数中。
-2. require_auth 是一个 async dependency 函数，FastAPI 会在调用路由处理函数
-   之前自动调用它。如果它抛出 HTTPException，路由处理函数不会被执行。
-3. 公开 API 列表 _PUBLIC_API_PREFIXES 用于判断哪些路由需要认证，/health、
-   /live、/ready 等运维端点和 /docs 不需要认证。
-4. Bearer Token 认证是最简单的服务间认证方式，适合 API-to-API 调用。
-   HMAC 签名认证适合需要防篡改和防重放的场景。
-5. 认证失败时不应泄露具体原因（如 "token is wrong"），统一返回 401 即可，
-   避免给攻击者提供信息。
-
-【Python / FastAPI 知识点】
-- Request.url.path: 获取当前请求的 URL 路径。
-- Header(...): FastAPI 的 Header 参数声明，从 HTTP 请求头中提取值。
-- Depends(): FastAPI 的依赖注入核心，可以将认证、数据库连接等注入路由。
-- dataclass(frozen=True): 创建不可变数据类，适合作为安全上下文传递。
-- HTTPException(status_code=401): 返回 HTTP 401 Unauthorized 响应。
+开发日期：2026-06-10
+版本号：v0.2.3
+关联任务：v0.2.2 M2 - API 认证基线 / v0.2.3 M1 - Admin 认证边界
+功能变化：
+1. 新增 SecurityContext 数据模型，包含 tenant_id、subject、roles、auth_scheme。
+2. 新增 require_auth FastAPI dependency，统一校验公开 API 的认证状态。
+3. 支持 Bearer Token 和 X-Signature 两种认证方式。
+4. 未认证请求返回 401，tenant 不匹配返回 403。
+5. 新增 require_admin_auth，管理 API 必须使用独立 Admin token。
 """
 
 from __future__ import annotations
@@ -28,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from fastapi import Header, HTTPException, Request
+
 from src.customer_service.security.auth import verify_bearer_token
 
 
@@ -35,11 +23,11 @@ from src.customer_service.security.auth import verify_bearer_token
 class SecurityContext:
     """认证上下文，由认证 dependency 解析后注入到路由处理函数。
 
-    字段说明：
-    - tenant_id: 从认证凭据中解析出的租户标识（M3 中用于校验请求体的 tenant）。
-    - subject: 认证主体标识，如 service-account、user-id。
-    - roles: 角色列表，如 ["admin", "service"]，为后续 RBAC 扩展预留。
-    - auth_scheme: 使用的认证方式，如 "bearer_token"、"hmac"、"none"。
+    至少包含：
+    - tenant_id: 从认证凭据中解析出的租户标识。
+    - subject: 认证主体标识（如 service account、user id）。
+    - roles: 角色列表（如 admin、service），为后续扩展预留。
+    - auth_scheme: 使用的认证方式（bearer_token、hmac）。
     """
 
     tenant_id: str
@@ -48,7 +36,7 @@ class SecurityContext:
     auth_scheme: str = "none"
 
 
-# 公开 API 路径前缀列表 — 只有匹配这些前缀的请求才需要认证
+# 公开 API 列表，用于认证检查
 _PUBLIC_API_PREFIXES = (
     "/v1/chat",
     "/v1/tasks/",
@@ -69,22 +57,16 @@ async def require_auth(
 ) -> SecurityContext:
     """FastAPI dependency：校验请求认证状态并返回 SecurityContext。
 
-    工作流程：
-    1. 如果是 /health、/live、/ready 等非公开 API，跳过认证。
-    2. 尝试 Bearer Token 认证：从 Authorization 头提取 token 并校验。
-    3. 如果 Bearer Token 失败，尝试 HMAC 签名认证。
-    4. 所有认证方式都失败时，返回 401。
-
-    安全注意：
-    - 认证失败不泄露 token、签名内容或内部配置。
-    - 使用 constant-time compare（verify_bearer_token 内部）防时序攻击。
+    对于公开 API 路径，未认证请求返回 401。
+    对于非公开 API 路径（如 /health），跳过认证。
     """
-    # 非公开 API（如 /health、/live、/ready）跳过认证
+    # 非公开 API 跳过认证
     if not _is_public_api(request.url.path):
         return SecurityContext(tenant_id="", subject="internal", auth_scheme="none")
 
-    # ========== 方式一：Bearer Token 认证 ==========
-    # 从 app.state 读取 token 配置
+    # 尝试 Bearer Token 认证
+
+    # 从 app.state 读取配置，若无则使用默认值
     service_token = ""
     try:
         service_token = request.app.state.service_token
@@ -93,7 +75,8 @@ async def require_auth(
 
     if authorization and service_token:
         if verify_bearer_token(authorization, service_token):
-            # 认证通过，tenant_id 由后续路由内部通过 M3 逻辑校验
+            # Bearer Token 认证成功，tenant_id 从 query 或 body 中获取
+            # 注意：这里只做认证，tenant 绑定在 M3 中由路由内部校验
             return SecurityContext(
                 tenant_id="",  # 由路由后续校验
                 subject="service-account",
@@ -101,7 +84,7 @@ async def require_auth(
                 auth_scheme="bearer_token",
             )
 
-    # ========== 方式二：HMAC 签名认证 ==========
+    # 尝试 HMAC 签名认证
     if x_signature and x_timestamp:
         from src.customer_service.security.auth import verify_hmac_signature
 
@@ -123,7 +106,33 @@ async def require_auth(
                 auth_scheme="hmac",
             )
 
-    # 所有认证方式均失败 — 返回 401
+    # 认证失败 — 不泄露 token、签名内容或内部配置
+    raise HTTPException(
+        status_code=401,
+        detail="Unauthorized",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def require_admin_auth(
+    request: Request,
+    authorization: str | None = Header(default=None, description="Bearer <admin-token>"),
+) -> SecurityContext:
+    """FastAPI dependency：校验管理控制台 Admin 认证。"""
+    admin_token = getattr(request.app.state, "admin_token", "")
+    service_token = getattr(request.app.state, "service_token", "")
+
+    if authorization and admin_token and verify_bearer_token(authorization, admin_token):
+        return SecurityContext(
+            tenant_id="",
+            subject="admin",
+            roles=["admin"],
+            auth_scheme="admin_bearer_token",
+        )
+
+    if authorization and service_token and verify_bearer_token(authorization, service_token):
+        raise HTTPException(status_code=403, detail="Admin role required")
+
     raise HTTPException(
         status_code=401,
         detail="Unauthorized",

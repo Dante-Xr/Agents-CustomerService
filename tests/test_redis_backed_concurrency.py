@@ -12,6 +12,16 @@ from src.customer_service.concurrency.limiters import RedisConcurrencyLimiter
 from src.customer_service.concurrency.queue import QueueStatus, RedisTaskQueue
 from src.customer_service.concurrency.redis_store import RedisTaskStore
 from src.customer_service.concurrency.tasks import ChatTask, TaskResult, TaskStatus
+from src.customer_service.concurrency.worker import TaskWorker, WorkerRunResult
+from src.customer_service.service.customer_agent import CustomerAgent
+
+
+class FailingLLM:
+    """测试用失败 LLM。"""
+
+    def invoke(self, messages):
+        """模拟模型供应商失败。"""
+        raise RuntimeError("provider failed")
 
 
 class FakeRedis:
@@ -130,6 +140,118 @@ def test_redis_task_queue_enqueues_dequeues_and_reuses_idempotency_key() -> None
     assert task is not None
     assert task.id == first.task_id
     assert queue.queue_length() == 0
+
+
+def test_redis_task_queue_ack_removes_processing_item() -> None:
+    """RedisTaskQueue ack 应能清理 processing queue，避免任务残留。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=3600)
+    queue = RedisTaskQueue(
+        redis=redis,
+        store=store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+
+    decision = queue.enqueue(
+        tenant_id="tenant-a",
+        message="brand",
+        context={},
+        idempotency_key="tenant-a:brand:zh-CN",
+    )
+    task = queue.dequeue()
+
+    assert task is not None
+    assert task.id == decision.task_id
+    assert redis.llen(queue.processing_queue_key) == 1
+
+    queue.ack(task)
+
+    assert redis.llen(queue.processing_queue_key) == 0
+
+
+def test_redis_worker_rate_limit_requeue_clears_processing_item() -> None:
+    """Redis worker 限流重排后应清理 processing，避免任务重复滞留。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=3600)
+    queue = RedisTaskQueue(
+        redis=redis,
+        store=store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+    limiter = RedisConcurrencyLimiter(
+        redis=redis,
+        max_global_llm_concurrency=0,
+        max_tenant_llm_concurrency=1,
+        token_ttl_seconds=30,
+    )
+    queue.enqueue(tenant_id="tenant-a", message="brand", context={}, idempotency_key="brand")
+    worker = TaskWorker(
+        queue=queue,
+        store=store,
+        agent=CustomerAgent(),
+        result_ttl_seconds=60,
+        limiter=limiter,
+    )
+
+    assert worker.run_once() == WorkerRunResult.RATE_LIMITED
+
+    assert redis.llen(queue.processing_queue_key) == 0
+    assert queue.queue_length() == 1
+
+
+def test_redis_worker_failed_retry_clears_processing_item() -> None:
+    """Redis worker 失败重试后应清理 processing，只保留重新入队项。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=3600)
+    queue = RedisTaskQueue(
+        redis=redis,
+        store=store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+    queue.enqueue(tenant_id="tenant-a", message="brand", context={}, idempotency_key="brand")
+    worker = TaskWorker(
+        queue=queue,
+        store=store,
+        agent=CustomerAgent(llm=FailingLLM()),
+        result_ttl_seconds=60,
+    )
+
+    assert worker.run_once() == WorkerRunResult.FAILED
+
+    assert redis.llen(queue.processing_queue_key) == 0
+    assert queue.queue_length() == 1
+
+
+def test_redis_worker_dead_letter_clears_processing_item() -> None:
+    """Redis worker 进入死信队列后应清理 processing。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=3600)
+    queue = RedisTaskQueue(
+        redis=redis,
+        store=store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+    queue.enqueue(tenant_id="tenant-a", message="brand", context={}, idempotency_key="brand")
+    task = queue.dequeue()
+    assert task is not None
+    redis.setex(f"cs:retry:{task.tenant_id}:{task.id}", 3600, str(queue.MAX_RETRIES))
+    queue.requeue_front(task)
+    queue.ack(task)
+    worker = TaskWorker(
+        queue=queue,
+        store=store,
+        agent=CustomerAgent(llm=FailingLLM()),
+        result_ttl_seconds=60,
+    )
+
+    assert worker.run_once() == WorkerRunResult.DEAD_LETTERED
+
+    assert redis.llen(queue.processing_queue_key) == 0
+    assert redis.llen(queue.dead_letter_key) == 1
 
 
 def test_redis_task_queue_rejects_when_global_queue_is_full() -> None:

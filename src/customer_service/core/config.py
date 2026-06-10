@@ -1,11 +1,12 @@
 """
-开发日期：2026-05-30
-版本号：v0.2.0
-关联任务：阶段 15 - 增加并发配置模型
+开发日期：2026-06-10
+版本号：v0.2.3
+关联任务：阶段 15 - 增加并发配置模型 / v0.2.3 M2.5 - 宿主站管理界面接入模式
 功能变化：
 1. 新增 RedisConfig，用于读取 Redis URL 环境变量名和连接超时配置。
 2. 新增 ConcurrencyConfig，用于读取队列、租户、LLM 并发和 TTL 阈值。
 3. 缺少 Redis URL 时自动进入 disabled 模式，避免误以为队列可用。
+4. 新增 AdminUIConfig，用于控制内置 /admin、管理 API 和宿主站接入模式。
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -29,7 +30,7 @@ class ServiceConfig(BaseModel):
     name: str = "customer-service-agent"
     version: str = "v0.1.0"
     host: str = "0.0.0.0"
-    port: int = 8001
+    port: int = Field(default=8001, ge=1, le=65535)
 
 
 class LLMConfig(BaseModel):
@@ -67,6 +68,18 @@ class SecurityConfig(BaseModel):
     denylist_fields: list[str] = Field(default_factory=list)
 
 
+AdminUIMode = Literal["standalone_admin", "headless_admin_api", "host_managed", "disabled"]
+
+
+class AdminUIConfig(BaseModel):
+    """管理控制台和宿主站接入模式配置。"""
+
+    mode: AdminUIMode = "disabled"
+    enabled: bool = False
+    allow_host_override: bool = True
+    admin_token_env: str = "CUSTOMER_SERVICE_ADMIN_TOKEN"
+
+
 class RedisConfig(BaseModel):
     """Redis 连接配置。"""
 
@@ -98,10 +111,14 @@ class AppConfig(BaseModel):
     knowledge: KnowledgeConfig = Field(default_factory=KnowledgeConfig)
     templates: TemplateConfig = Field(default_factory=TemplateConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
+    admin_ui: AdminUIConfig = Field(default_factory=AdminUIConfig)
     redis: RedisConfig = Field(default_factory=RedisConfig)
     concurrency: ConcurrencyConfig = Field(default_factory=ConcurrencyConfig)
+    config_file: Path = Path(DEFAULT_CONFIG_FILE)
+    config_write_root: Path = Path(".")
     service_token: str
     hmac_secret: str
+    admin_token: str = ""
 
 
 def load_config(
@@ -114,19 +131,25 @@ def load_config(
     resolved_config_file = _resolve_config_file(config_file=config_file, env_values=env_values)
     raw_config = _read_config_file(resolved_config_file)
     security = SecurityConfig.model_validate(raw_config.get("security", {}))
+    admin_ui = AdminUIConfig.model_validate(raw_config.get("admin_ui", {}))
     redis = _build_redis_config(raw_config=raw_config, env_values=env_values)
     concurrency = _build_concurrency_config(raw_config=raw_config, redis=redis)
     service_token = _require_env_value(env_values, security.bearer_token_env)
     hmac_secret = _require_env_value(env_values, security.hmac_secret_env)
+    admin_token = env_values.get(admin_ui.admin_token_env, "").strip()
 
     return AppConfig.model_validate(
         {
             **raw_config,
             "security": security.model_dump(),
+            "admin_ui": admin_ui.model_dump(),
             "redis": redis.model_dump(),
             "concurrency": concurrency.model_dump(),
+            "config_file": resolved_config_file,
+            "config_write_root": _resolve_config_write_root(env_values),
             "service_token": service_token,
             "hmac_secret": hmac_secret,
+            "admin_token": admin_token,
         }
     )
 
@@ -252,6 +275,11 @@ def _parse_limited_yaml(content: str) -> dict[str, Any]:
         raise ConfigError(f"无法解析配置行：{raw_line}")
 
     return result
+
+
+def _resolve_config_write_root(env_values: Mapping[str, str]) -> Path:
+    root = env_values.get("CUSTOMER_SERVICE_CONFIG_WRITE_ROOT")
+    return Path(root).resolve() if root else Path.cwd().resolve()
 
 
 def _parse_scalar(value: str) -> Any:

@@ -18,7 +18,10 @@
 - 新增 `require_admin_auth`，让管理 API 使用独立 Admin token，不把普通 service token 当作管理权限。
 - 新增 `/v1/admin/config`，支持脱敏读取配置和安全保存 `config.yaml`。
 - 新增配置保存服务，包含 secret 明文字段拒绝、Pydantic 校验、备份和原子替换。
-- 新增 FastAPI 内置 `/admin` 页面和最小 JavaScript 测试台入口。
+- 新增 FastAPI 内置 `/admin` 页面和 JavaScript 测试台入口，支持配置分组、context JSON 校验、queued 轮询和停止轮询。
+- 新增 worker 心跳与运行期指标，`/ready` 和 `/v1/metrics/concurrency` 可观察 worker 在线状态、失败、超时、重试、降级、拒绝、限流和死信计数。
+- 新增 Chat API 脱敏审计日志，测试台调用 `/v1/chat` 时只记录 tenant、answer_mode、intent 和结果，不记录用户消息、context 或 token。
+- 根据验证智能体建议完成优先修复：结构化字段错误、配置写入根目录校验、CSP `base-uri/form-action` 加固、Redis processing 在限流/重试/死信路径清理。
 - 更新 `.env.example` 和 `config.yaml.example`，加入 Admin token 和 `admin_ui` 示例。
 - 修复 Redis processing queue 的 ack 格式不一致问题，避免处理完成的任务残留在 processing 队列。
 - 同步 `learning-code/` 中的配置、认证、主应用、配置 API、配置服务和 Redis queue 学习镜像。
@@ -51,6 +54,9 @@
 - `HttpUrl` 可校验 URL。
 - `model_validate()` 可把 dict 转换为受校验对象。
 - 校验失败应返回字段级错误，方便前端定位。
+- 后端字段错误应包含 `loc`、`msg`、`type`，避免前端解析整段错误字符串。
+- 前端保存前需要二次确认，因为保存成功后默认仍要重启 API / worker。
+- 前端展示字段级错误时使用纯文本输出，避免把错误内容当成 HTML 渲染。
 
 ### 原子写文件
 
@@ -78,6 +84,12 @@ FastAPI 可以直接返回 HTML，也可以挂载静态文件目录。v0.2.3 计
 - CSS：布局和状态样式。
 - JavaScript：fetch 请求、表单状态、问答测试台、轮询逻辑。
 
+v0.2.3 的内置页面遵循两个安全边界：
+
+- 不使用 `localStorage` 保存 token，避免浏览器持久化敏感凭据。
+- 不使用 HTML 注入方式展示接口响应，统一用纯文本输出。
+- CSP 增加 `base-uri 'none'` 和 `form-action 'none'`，减少页面被注入 base URL 或表单提交目标的风险。
+
 ## 宿主站接入模式知识点
 
 智能客服作为可插拔服务时，不能假设所有宿主站都会使用本项目内置 `/admin`。独立站、CMS 或电商后台可能已经有自己的配置控制台。
@@ -100,6 +112,21 @@ v0.2.3 需要学习四种接入模式：
 - 管理页可能看到运行状态。
 
 所以 Admin 认证应独立于普通 service token，后续可扩展 admin role、session、HMAC 防重放或反向代理鉴权。
+
+### 审计日志
+
+v0.2.3 有两类审计日志：
+
+- `customer_service.admin.audit`：记录配置读取、保存、只读拒绝和非法配置。
+- `customer_service.chat.audit`：记录 Chat API 调用结果和回答路径。
+
+审计日志不记录：
+
+- `Authorization` header。
+- Admin token / service token。
+- 用户原始 `message`。
+- 完整 `context`。
+- API key、HMAC secret、Redis URL 等敏感配置值。
 
 ## LangChain / LLM 知识点
 
@@ -124,7 +151,40 @@ queued 轮询依赖 Redis 队列和任务状态。
 - worker 正在处理任务。
 - 任务成功、失败、超时、取消或进入 dead letter。
 
-后续 v0.2.3 实现时还要修复 processing queue 和 ack 语义，避免 worker 崩溃造成任务静默丢失。
+v0.2.3 已修复 processing queue 和 ack 的稳定结构，避免 ack 时因为 processing item 不一致导致任务残留。
+
+优先修复后，以下路径也会清理 processing queue：
+
+- LLM 并发限流后重新入队。
+- LLM 调用失败后重试。
+- 超过最大重试次数进入 dead letter。
+
+学习重点：只在成功路径 ack 不够。只要任务离开 processing queue，就必须明确清理 processing 记录。
+
+## 可观测性指标知识点
+
+高并发客服服务不能只看“接口是否返回 200”。如果队列持续堆积、worker 停止消费、LLM 大量超时，用户仍然会觉得服务不可用。
+
+`/v1/metrics/concurrency` 当前关注两类信息：
+
+- 并发状态：`queue_length`、`global_llm_in_use`、`tenant_llm_in_use`。
+- 运行期计数：`failed_total`、`timeout_total`、`retry_total`、`degraded_total`、`rejected_total`、`rate_limited_total`、`dead_letter_total`。
+
+指标含义：
+
+- `failed_total`：worker 执行任务失败次数。
+- `timeout_total`：LLM 调用超时次数。
+- `retry_total`：任务失败后重新入队次数。
+- `degraded_total`：Redis 不可用或队列拒绝导致的降级次数。
+- `rejected_total`：队列满或背压导致的请求拒绝次数。
+- `rate_limited_total`：LLM 并发令牌不足导致的限流次数。
+- `dead_letter_total`：超过最大重试次数后进入死信队列次数。
+
+学习重点：
+
+- API 和 worker 是不同进程，生产形态需要用 Redis 共享指标。
+- Redis 不可用时，API 会退到进程内指标，只能观察当前 API 进程内的降级情况。
+- 指标不是业务结果，但能帮助判断系统是否健康。
 
 ## 前端 fetch 调试
 
@@ -163,6 +223,19 @@ GET /v1/tasks/{task_id}?tenant_id=tenant-a
 
 前端需要设置轮询间隔和超时上限，不能无限轮询。用户也应能手动停止轮询。
 
+本阶段测试台提供四类输入：
+
+- `tenant_id`：用于多租户隔离和任务查询。
+- `locale`：用于模板和语言选择。
+- `message`：用户测试消息。
+- `context`：JSON object，传给客服 Agent 的上下文字段。
+
+context 调试重点：
+
+- 必须是合法 JSON object。
+- 不能输入数组、字符串、注释或带尾逗号的伪 JSON。
+- 解析失败时前端应直接提示“context JSON 格式错误”，不要发送请求。
+
 ## 常见错误
 
 ### 401 或 403
@@ -188,6 +261,17 @@ GET /v1/tasks/{task_id}?tenant_id=tenant-a
 - 重启 worker。
 - 再访问 `/ready` 和 `/admin` 检查状态。
 
+### 配置字段校验失败
+
+症状：保存配置时页面显示类似 `service.port: Input should be greater than or equal to 1` 的字段级错误。
+
+处理：
+
+- 根据字段路径定位配置项。
+- 检查端口、超时、并发上限等数值范围。
+- 检查 URL 字段是否符合 `http://` 或 `https://` 格式。
+- 确认没有把 token、API key、HMAC secret 写进配置 JSON。
+
 ### Redis 不可用
 
 症状：LLM 问答返回 fallback 或 queued 任务不被消费。
@@ -197,6 +281,26 @@ GET /v1/tasks/{task_id}?tenant_id=tenant-a
 - 检查 `CUSTOMER_SERVICE_REDIS_URL`。
 - 运行 `.\scripts\dev\check_redis.ps1`。
 - 检查 worker 是否启动。
+- 访问 `/ready`，查看 `worker_heartbeat.alive` 是否为 `true`。
+- 访问 `/v1/metrics/concurrency`，查看 `worker_heartbeat`、`queue_length` 和 `runtime_metrics`。
+
+### worker 心跳缺失
+
+症状：Redis 可用，但 `/ready` 返回 503，`worker_heartbeat.detail` 显示 `worker heartbeat is missing` 或 `worker heartbeat is stale`。
+
+原因：
+
+- worker 没有启动。
+- worker 启动后异常退出。
+- worker 和 API 使用了不同的 Redis URL。
+- worker 长时间没有执行循环，心跳超过 TTL。
+
+处理：
+
+- 运行 `python -m src.customer_service.worker`。
+- 检查 `CUSTOMER_SERVICE_REDIS_URL` 是否和 API 一致。
+- 使用 `redis-cli get cs:worker:heartbeat` 查看心跳 JSON。
+- 查看 worker 终端是否有异常输出。
 
 ### context JSON 格式错误
 
@@ -225,6 +329,9 @@ python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --r
 python -m src.customer_service.worker
 .\scripts\dev\check_redis.ps1
 .\scripts\dev\smoke_chat.ps1
+redis-cli get cs:worker:heartbeat
+redis-cli get cs:metrics:failed_total
+redis-cli get cs:metrics:degraded_total
 python -m pytest -q
 python -m ruff check src tests scripts
 git diff --check
@@ -242,10 +349,11 @@ git diff --check
 6. `/ready` 是否显示依赖就绪。
 7. `/v1/chat` 是 rule、fallback 还是 queued。
 8. queued 任务是否能通过 `/v1/tasks/{task_id}` 查到状态。
+9. `/v1/metrics/concurrency` 的 `runtime_metrics` 是否出现失败、超时、重试或降级增长。
 
 ## 验收结果
 
-本阶段已完成第一批 P0/P1 基础能力：Admin UI 接入模式、Admin 认证、配置 API、配置脱敏读取、安全保存、内置页面骨架、Redis processing ack 修复、README 和 `learning-code/` 同步。
+本阶段已完成 v0.2.3 的第二批基础能力：Admin UI 接入模式、Admin 认证、配置 API、配置脱敏读取、安全保存、内置页面基础表单、queued 任务自动轮询、Admin 配置审计日志、Redis processing ack 修复、worker 心跳、`/ready` 心跳增强、`/v1/metrics/concurrency` 心跳和运行期指标、README 和 `learning-code/` 同步。
 
 已通过：
 
@@ -255,4 +363,4 @@ python -m ruff check src tests
 git diff --check
 ```
 
-剩余后续任务包括：完整配置表单交互、queued 自动轮询 UI、审计日志、worker heartbeat、`/ready` 增强和更完整的可观测性指标。
+仍可在后续版本继续增强的内容包括：更完整的可视化配置表单、审计日志落盘/轮转策略、worker 多实例心跳列表、Prometheus 格式指标、浏览器端更细的错误提示和配置字段级校验。

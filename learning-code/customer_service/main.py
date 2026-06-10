@@ -1,25 +1,29 @@
 ﻿"""
-开发日期：2026-06-02
-版本号：v0.2.2
-关联任务：v0.2.2 M2 - API 认证基线 / M6 - 实时健康检查
+开发日期：2026-06-10
+版本号：v0.2.3
+关联任务：v0.2.2 M2 - API 认证基线 / v0.2.3 M1-M5 - 管理配置页
 功能变化：
 1. 新增 create_app 工厂函数用于构建 FastAPI 应用。
 2. redis_queue 启用时注入 Chat、Tasks、Metrics 路由和 Redis queue/store/limiter。
 3. /health 含 redis_status，兼容 Docker 健康检查。
 4. v0.2.2: 新增 app.state 存储认证配置，供 require_auth dependency 使用。
 5. v0.2.2: 新增 /live 和 /ready 端点。
+6. v0.2.3: 根据 admin_ui.mode 挂载 /admin 和 /v1/admin/config。
 """
 
 from __future__ import annotations
 
 from fastapi import FastAPI, Response
+from fastapi.responses import HTMLResponse
 
 from src.customer_service import SERVICE_VERSION
+from src.customer_service.api.admin_config import build_admin_config_router
 from src.customer_service.api.chat import build_chat_router
 from src.customer_service.api.metrics import build_metrics_router
 from src.customer_service.api.tasks import build_tasks_router
 from src.customer_service.concurrency.degradation import DegradationPolicy
-from src.customer_service.concurrency.limiters import RedisConcurrencyLimiter
+from src.customer_service.concurrency.heartbeat import read_worker_heartbeat
+from src.customer_service.concurrency.limiters import ConcurrencySnapshot, RedisConcurrencyLimiter
 from src.customer_service.concurrency.queue import RedisTaskQueue
 from src.customer_service.concurrency.redis_client import (
     RedisClient,
@@ -27,6 +31,10 @@ from src.customer_service.concurrency.redis_client import (
     create_redis_client,
 )
 from src.customer_service.concurrency.redis_store import RedisTaskStore
+from src.customer_service.concurrency.runtime_metrics import (
+    InMemoryRuntimeMetrics,
+    RedisRuntimeMetrics,
+)
 from src.customer_service.core.config import AppConfig, ConcurrencyConfig, RedisConfig
 from src.customer_service.service.customer_agent import CustomerAgent
 
@@ -48,9 +56,16 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
     # v0.2.2: 将认证配置写入 app.state，供 require_auth dependency 读取
     app.state.service_token = resolved_config.service_token
     app.state.hmac_secret = resolved_config.hmac_secret
+    app.state.admin_token = resolved_config.admin_token
+
+    _mount_admin_surface(app=app, config=resolved_config)
 
     agent = CustomerAgent()
     if _redis_queue_enabled(config=resolved_config, redis_client=redis_client):
+        runtime_metrics = RedisRuntimeMetrics(
+            redis=redis_client.redis,
+            ttl_seconds=resolved_config.concurrency.task_ttl_seconds,
+        )
         store = RedisTaskStore(
             redis=redis_client.redis,
             task_ttl_seconds=resolved_config.concurrency.task_ttl_seconds,
@@ -67,15 +82,33 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
             max_tenant_llm_concurrency=resolved_config.concurrency.max_tenant_llm_concurrency,
             token_ttl_seconds=resolved_config.concurrency.task_ttl_seconds,
         )
-        app.include_router(build_chat_router(agent, task_queue=queue))
+        app.include_router(build_chat_router(agent, task_queue=queue, metrics=runtime_metrics))
         app.include_router(build_tasks_router(store=store))
-        app.include_router(build_metrics_router(queue=queue, limiter=limiter))
+        app.include_router(
+            build_metrics_router(
+                queue=queue,
+                limiter=limiter,
+                worker_heartbeat_reader=lambda: read_worker_heartbeat(
+                        redis=redis_client.redis,
+                    ),
+                runtime_metrics=runtime_metrics,
+            )
+        )
     elif resolved_config.concurrency.mode == "redis_queue":
+        runtime_metrics = InMemoryRuntimeMetrics()
         app.include_router(
             build_chat_router(
                 agent,
                 degradation_policy=DegradationPolicy(),
                 redis_health=redis_health,
+                metrics=runtime_metrics,
+            )
+        )
+        app.include_router(
+            build_metrics_router(
+                queue=_EmptyQueueMetrics(),
+                limiter=_EmptyLimiterMetrics(),
+                runtime_metrics=runtime_metrics,
             )
         )
     else:
@@ -107,6 +140,11 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
         """就绪检查（readiness）：实时检查 Redis 等关键依赖是否可用。"""
         current_health = redis_client.health()
         ready_status = current_health.status == RedisHealthStatus.AVAILABLE
+        worker_heartbeat = None
+        if resolved_config.concurrency.mode == "redis_queue" and redis_client.redis is not None:
+            heartbeat_status = read_worker_heartbeat(redis=redis_client.redis)
+            worker_heartbeat = heartbeat_status.as_dict()
+            ready_status = ready_status and heartbeat_status.alive
         if not ready_status:
             response.status_code = 503
         return {
@@ -114,9 +152,319 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
             "version": SERVICE_VERSION,
             "ready": str(ready_status).lower(),
             "redis_status": current_health.status.value,
+            "worker_heartbeat": worker_heartbeat,
         }
 
     return app
+
+
+def _mount_admin_surface(*, app: FastAPI, config: AppConfig) -> None:
+    """按 admin_ui.mode 挂载管理页面和配置 API。"""
+    mode = config.admin_ui.mode
+    if not config.admin_ui.enabled or mode == "disabled":
+        return
+
+    if mode in {"standalone_admin", "headless_admin_api"}:
+        app.include_router(build_admin_config_router(config=config))
+    elif mode == "host_managed":
+        app.include_router(build_admin_config_router(config=config, read_only=True))
+
+    if mode == "standalone_admin":
+
+        @app.get("/admin", response_class=HTMLResponse, tags=["admin"])
+        def admin_page() -> HTMLResponse:
+            """返回最小内置管理页面。"""
+            return HTMLResponse(
+                content=_admin_page_html(),
+                headers=_admin_security_headers(),
+            )
+
+        @app.get("/admin/static/admin.js", tags=["admin"])
+        def admin_script() -> Response:
+            """返回内置管理页脚本。"""
+            return Response(
+                content=_admin_script_js(),
+                media_type="application/javascript",
+                headers=_admin_security_headers(),
+            )
+
+
+def _admin_page_html() -> str:
+    return """<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CustomerService Admin</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 32px; color: #111827; }
+    main { max-width: 960px; margin: 0 auto; }
+    label { display: block; margin: 12px 0 6px; font-weight: 600; }
+    input, textarea, button, select { font: inherit; padding: 8px; }
+    textarea { width: 100%; min-height: 120px; }
+    pre { background: #f3f4f6; padding: 12px; overflow: auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .actions { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+    fieldset { border: 1px solid #d1d5db; margin: 16px 0; padding: 12px; }
+    legend { font-weight: 700; padding: 0 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CustomerService 管理控制台</h1>
+    <p>用于读取基础配置，并测试智能客服问答。保存配置后需要重启 API 和 worker。</p>
+    <div class="grid">
+      <div>
+        <label for="admin-token">Admin Token</label>
+        <input id="admin-token" type="password" autocomplete="off">
+      </div>
+      <div>
+        <label for="service-token">Service Token</label>
+        <input id="service-token" type="password" autocomplete="off">
+      </div>
+      <div>
+        <label for="admin-mode">Admin UI 模式</label>
+        <select id="admin-mode">
+          <option value="standalone_admin">standalone_admin</option>
+          <option value="headless_admin_api">headless_admin_api</option>
+          <option value="host_managed">host_managed</option>
+          <option value="disabled">disabled</option>
+        </select>
+      </div>
+      <div>
+        <label for="service-port">服务端口</label>
+        <input id="service-port" type="number" min="1" max="65535">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="load-config" type="button">读取配置</button>
+      <button id="save-config" type="button">保存配置</button>
+    </div>
+    <label for="config-editor">配置 JSON</label>
+    <textarea id="config-editor" spellcheck="false"></textarea>
+    <fieldset>
+      <legend>服务配置</legend>
+      <p>服务名、版本、监听地址和端口。</p>
+    </fieldset>
+    <fieldset>
+      <legend>LLM 配置</legend>
+      <p>模型供应商、模型名、base_url、超时和重试次数。</p>
+    </fieldset>
+    <fieldset>
+      <legend>知识库配置</legend>
+      <p>本项目知识库和宿主站知识库读取开关。</p>
+    </fieldset>
+    <fieldset>
+      <legend>模板配置</legend>
+      <p>默认语言和低 token 精确回复开关。</p>
+    </fieldset>
+    <fieldset>
+      <legend>安全字段</legend>
+      <p>字段 allowlist / denylist 和认证环境变量名。</p>
+    </fieldset>
+    <fieldset>
+      <legend>Redis 配置</legend>
+      <p>Redis URL 环境变量名、超时和健康检查间隔。</p>
+    </fieldset>
+    <fieldset>
+      <legend>并发配置</legend>
+      <p>队列容量、租户限制、LLM 并发和任务 TTL。</p>
+    </fieldset>
+    <pre id="config-output">等待读取配置...</pre>
+    <div class="grid">
+      <div>
+        <label for="tenant-id">Tenant ID</label>
+        <input id="tenant-id" value="tenant-a">
+      </div>
+      <div>
+        <label for="chat-locale">Locale</label>
+        <input id="chat-locale" value="zh-CN">
+      </div>
+    </div>
+    <label for="chat-message">测试消息</label>
+    <textarea id="chat-message">你好</textarea>
+    <label for="chat-context">Context JSON</label>
+    <textarea id="chat-context" spellcheck="false">{}</textarea>
+    <div class="actions">
+      <button id="send-chat" type="button">发送测试消息</button>
+      <button id="stop-polling" type="button">停止轮询</button>
+    </div>
+    <pre id="chat-output">等待发送...</pre>
+  </main>
+  <script src="/admin/static/admin.js"></script>
+</body>
+</html>
+"""
+
+
+def _admin_security_headers() -> dict[str, str]:
+    return {
+        "Content-Security-Policy": (
+            "default-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "object-src 'none'; "
+            "base-uri 'none'; "
+            "form-action 'none'; "
+            "frame-ancestors 'none'"
+        ),
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
+
+
+def _admin_script_js() -> str:
+    return """
+const tokenInput = document.querySelector("#admin-token");
+const serviceTokenInput = document.querySelector("#service-token");
+const configOutput = document.querySelector("#config-output");
+const chatOutput = document.querySelector("#chat-output");
+const configEditor = document.querySelector("#config-editor");
+const adminModeInput = document.querySelector("#admin-mode");
+const servicePortInput = document.querySelector("#service-port");
+const tenantInput = document.querySelector("#tenant-id");
+const localeInput = document.querySelector("#chat-locale");
+const contextInput = document.querySelector("#chat-context");
+let pollTimer = null;
+
+function adminHeaders() {
+  return {
+    "Authorization": `Bearer ${tokenInput.value}`,
+    "Content-Type": "application/json"
+  };
+}
+
+function serviceHeaders() {
+  return {
+    "Authorization": `Bearer ${serviceTokenInput.value}`,
+    "Content-Type": "application/json"
+  };
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { status: response.status, body: text };
+  }
+}
+
+function formatFieldErrors(data) {
+  const detail = data.detail;
+  if (Array.isArray(detail)) {
+    return detail.map((item) => {
+      const path = Array.isArray(item.loc) ? item.loc.join(".") : "unknown";
+      return `${path}: ${item.msg || "字段校验失败"}`;
+    }).join("\\n");
+  }
+  if (typeof detail === "string") {
+    return detail;
+  }
+  return JSON.stringify(data, null, 2);
+}
+
+function showConfig(payload) {
+  const config = payload.config || {};
+  configEditor.value = JSON.stringify(config, null, 2);
+  if (config.admin_ui && config.admin_ui.mode) {
+    adminModeInput.value = config.admin_ui.mode;
+  }
+  if (config.service && config.service.port) {
+    servicePortInput.value = String(config.service.port);
+  }
+}
+
+function configFromEditor() {
+  const config = JSON.parse(configEditor.value || "{}");
+  config.admin_ui = config.admin_ui || {};
+  config.service = config.service || {};
+  config.admin_ui.mode = adminModeInput.value;
+  if (servicePortInput.value) {
+    config.service.port = Number(servicePortInput.value);
+  }
+  return config;
+}
+
+document.querySelector("#load-config").addEventListener("click", async () => {
+  const response = await fetch("/v1/admin/config", { headers: adminHeaders() });
+  const data = await readJson(response);
+  if (response.ok) {
+    showConfig(data);
+  }
+  configOutput.textContent = JSON.stringify(data, null, 2);
+});
+
+document.querySelector("#save-config").addEventListener("click", async () => {
+  try {
+    if (!confirm("保存配置后需要重启 API 和 worker，确认继续吗？")) {
+      configOutput.textContent = "已取消保存。";
+      return;
+    }
+    const response = await fetch("/v1/admin/config", {
+      method: "PUT",
+      headers: adminHeaders(),
+      body: JSON.stringify({ config: configFromEditor() })
+    });
+    const data = await readJson(response);
+    configOutput.textContent = response.ok
+      ? JSON.stringify(data, null, 2)
+      : formatFieldErrors(data);
+  } catch (error) {
+    configOutput.textContent = `配置保存失败：${error}`;
+  }
+});
+
+async function pollTask(taskId, tenantId, attempt = 1) {
+  const response = await fetch(
+    "/v1/tasks/" + encodeURIComponent(taskId) + "?tenant_id=" + encodeURIComponent(tenantId),
+    { headers: serviceHeaders() }
+  );
+  const data = await readJson(response);
+  chatOutput.textContent = JSON.stringify(data, null, 2);
+  const status = data.data && data.data.status;
+  if ((status === "queued" || status === "running") && attempt < 20) {
+    pollTimer = setTimeout(() => pollTask(taskId, tenantId, attempt + 1), 1000);
+  }
+}
+
+document.querySelector("#stop-polling").addEventListener("click", () => {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+    chatOutput.textContent = "已停止 queued 任务轮询。";
+  }
+});
+
+document.querySelector("#send-chat").addEventListener("click", async () => {
+  const tenantId = tenantInput.value || "tenant-a";
+  let context = {};
+  try {
+    context = JSON.parse(contextInput.value || "{}");
+  } catch {
+    chatOutput.textContent = "context JSON 格式错误，请输入 JSON object。";
+    return;
+  }
+  if (context === null || Array.isArray(context) || typeof context !== "object") {
+    chatOutput.textContent = "context JSON 格式错误，请输入 JSON object。";
+    return;
+  }
+  const response = await fetch("/v1/chat", {
+    method: "POST",
+    headers: serviceHeaders(),
+    body: JSON.stringify({
+      tenant_id: tenantId,
+      locale: localeInput.value || "zh-CN",
+      message: document.querySelector("#chat-message").value,
+      context
+    })
+  });
+  const data = await readJson(response);
+  chatOutput.textContent = JSON.stringify(data, null, 2);
+  if (data.data && data.data.answer_mode === "queued" && data.data.task_id) {
+    pollTask(data.data.task_id, tenantId);
+  }
+});
+"""
 
 
 def _build_redis_client(*, config: AppConfig, redis) -> RedisClient:
@@ -143,7 +491,24 @@ def _default_disabled_config() -> AppConfig:
         concurrency=ConcurrencyConfig(mode="disabled"),
         service_token="local-dev-token",
         hmac_secret="local-dev-secret",
+        admin_token="local-dev-admin-token",
     )
+
+
+class _EmptyQueueMetrics:
+    """Redis 不可用时提供 0 队列长度，避免 metrics endpoint 缺失。"""
+
+    def queue_length(self) -> int:
+        """返回空队列长度。"""
+        return 0
+
+
+class _EmptyLimiterMetrics:
+    """Redis 不可用时提供空 LLM 并发快照。"""
+
+    def snapshot(self) -> ConcurrencySnapshot:
+        """返回 0 并发快照。"""
+        return ConcurrencySnapshot(global_llm_in_use=0, tenant_llm_in_use={})
 
 
 app = create_app()

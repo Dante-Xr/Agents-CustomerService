@@ -306,18 +306,14 @@ class RedisTaskQueue:
         tenant_id = payload["tenant_id"]
         task_id = payload["task_id"]
 
-        # M7: 将任务移入 processing queue 并设置 visibility timeout
-        self.redis.rpush(self.processing_queue_key, json.dumps({
-            "tenant_id": tenant_id,
-            "task_id": task_id,
-            "started_at": "",  # 由 worker 填充
-        }))
+        # 学习说明：processing item 必须是稳定结构，ack 才能精确删除。
+        self.redis.rpush(self.processing_queue_key, self._processing_item(tenant_id, task_id))
         self.redis.lrem(self._tenant_queue_key(tenant_id), 1, task_id)
         return self.store.get_task(tenant_id=tenant_id, task_id=task_id)
 
     def ack(self, task: ChatTask) -> None:
         """M7: 确认任务已成功处理，从 processing queue 移除。"""
-        item = json.dumps({"tenant_id": task.tenant_id, "task_id": task.id})
+        item = self._processing_item(task.tenant_id, task.id)
         self.redis.lrem(self.processing_queue_key, 1, item)
 
     def requeue_front(self, task: ChatTask) -> None:
@@ -371,6 +367,17 @@ class RedisTaskQueue:
     @staticmethod
     def _tenant_queue_key(tenant_id: str) -> str:
         return f"cs:queue:tenant:{tenant_id}"
+
+    @staticmethod
+    def _processing_item(tenant_id: str, task_id: str) -> str:
+        """构造 processing queue 中的稳定 item。
+
+        学习说明：
+        之前 dequeue 写入的 JSON 带 started_at，而 ack 删除时不带 started_at，
+        两个字符串不一致，Redis LREM 无法删除。把构造逻辑集中到这个函数后，
+        dequeue 和 ack 会使用同一个格式。
+        """
+        return json.dumps({"tenant_id": tenant_id, "task_id": task_id})
 
     @staticmethod
     def _idempotency_key(tenant_id: str, idempotency_key: str) -> str:

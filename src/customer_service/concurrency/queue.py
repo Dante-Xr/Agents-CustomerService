@@ -306,18 +306,14 @@ class RedisTaskQueue:
         tenant_id = payload["tenant_id"]
         task_id = payload["task_id"]
 
-        # M7: 将任务移入 processing queue 并设置 visibility timeout
-        self.redis.rpush(self.processing_queue_key, json.dumps({
-            "tenant_id": tenant_id,
-            "task_id": task_id,
-            "started_at": "",  # 由 worker 填充
-        }))
+        # v0.2.3: processing item 必须和 ack 使用完全一致的稳定结构。
+        self.redis.rpush(self.processing_queue_key, self._processing_item(tenant_id, task_id))
         self.redis.lrem(self._tenant_queue_key(tenant_id), 1, task_id)
         return self.store.get_task(tenant_id=tenant_id, task_id=task_id)
 
     def ack(self, task: ChatTask) -> None:
         """M7: 确认任务已成功处理，从 processing queue 移除。"""
-        item = json.dumps({"tenant_id": task.tenant_id, "task_id": task.id})
+        item = self._processing_item(task.tenant_id, task.id)
         self.redis.lrem(self.processing_queue_key, 1, item)
 
     def requeue_front(self, task: ChatTask) -> None:
@@ -371,6 +367,10 @@ class RedisTaskQueue:
     @staticmethod
     def _tenant_queue_key(tenant_id: str) -> str:
         return f"cs:queue:tenant:{tenant_id}"
+
+    @staticmethod
+    def _processing_item(tenant_id: str, task_id: str) -> str:
+        return json.dumps({"tenant_id": tenant_id, "task_id": task_id})
 
     @staticmethod
     def _idempotency_key(tenant_id: str, idempotency_key: str) -> str:

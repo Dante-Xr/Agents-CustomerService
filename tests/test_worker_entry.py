@@ -8,6 +8,7 @@
 3. ?? worker ???????????
 """
 
+from src.customer_service.concurrency.heartbeat import RedisWorkerHeartbeat
 from src.customer_service.concurrency.worker import WorkerRunResult
 from src.customer_service.core.config import (
     AppConfig,
@@ -95,6 +96,35 @@ def test_run_worker_loop_sleeps_only_when_idle() -> None:
 
     assert worker.calls == 2
     assert sleep_calls == [0.5]
+
+
+def test_run_worker_loop_writes_heartbeat_each_iteration() -> None:
+    """worker loop 每轮都应写入心跳，便于 API /ready 判断消费者是否在线。"""
+    worker = FakeLoopWorker([WorkerRunResult.PROCESSED, WorkerRunResult.IDLE])
+    heartbeat = RedisWorkerHeartbeat(redis=FakeRedis(), ttl_seconds=30, worker_id="worker-a")
+
+    run_worker_loop(
+        worker=worker,
+        idle_sleep_seconds=0.5,
+        stop_after=2,
+        sleep=lambda _: None,
+        heartbeat=heartbeat,
+    )
+
+    assert worker.calls == 2
+    assert heartbeat.status().alive is True
+
+
+def test_redis_worker_heartbeat_reports_stale_status() -> None:
+    """Redis worker 心跳应能区分在线和过期，避免 /ready 误判。"""
+    heartbeat = RedisWorkerHeartbeat(redis=FakeRedis(), ttl_seconds=30, worker_id="worker-a")
+
+    heartbeat.beat(now=100.0)
+
+    assert heartbeat.status(now=110.0).alive is True
+    stale = heartbeat.status(now=140.1)
+    assert stale.alive is False
+    assert stale.detail == "worker heartbeat is stale"
 
 
 def test_build_worker_uses_redis_backed_components() -> None:

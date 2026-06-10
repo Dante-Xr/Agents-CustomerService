@@ -40,6 +40,12 @@ security:
     - access_token
     - refresh_token
 
+admin_ui:
+  mode: standalone_admin
+  enabled: true
+  allow_host_override: true
+  admin_token_env: CUSTOMER_SERVICE_ADMIN_TOKEN
+
 redis:
   url_env: CUSTOMER_SERVICE_REDIS_URL
   socket_timeout_seconds: 2

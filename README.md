@@ -10,6 +10,8 @@
 - Redis Lua 原子入队
 - `/live` 与 `/ready` 健康检查
 - worker 可靠消费：`processing queue / ack / retry / dead letter queue`
+- worker 心跳与运行期指标：失败、超时、重试、降级、拒绝、限流、死信计数
+- 验证后优先修复：结构化字段错误、配置写入根目录校验、CSP 加固、Redis processing 失败路径清理
 - `admin_ui.mode` 宿主站接入模式
 - 内置 `/admin` 管理页和 `/v1/admin/config` 配置 API 的第一版能力
 
@@ -35,7 +37,7 @@ CustomerService 的设计目标是把“智能客服能力”从宿主电商站�
 - `POST /v1/chat`：公开聊天接口，默认需要认证
 - `GET /v1/tasks/{task_id}`：查询异步任务状态
 - `POST /v1/tasks/{task_id}/cancel`：取消队列中的任务
-- `GET /v1/metrics/concurrency`：查看队列长度与并发占用
+- `GET /v1/metrics/concurrency`：查看队列长度、并发占用、worker 心跳和运行期计数
 - `GET /admin`：内置管理配置页，仅 `standalone_admin` 模式启用
 - `GET /v1/admin/config`：读取脱敏配置
 - `PUT /v1/admin/config`：保存 `config.yaml`，保存后需要重启 API / worker
@@ -78,6 +80,14 @@ Worker
 ```
 
 如果 Redis 不可用，且请求需要慢处理，系统会走降级逻辑，返回 fallback，而不是在 API 层同步阻塞。
+
+`/v1/metrics/concurrency` 当前会返回：
+
+- `queue_length`：等待队列长度。
+- `global_llm_in_use`：全局 LLM 并发占用。
+- `tenant_llm_in_use`：租户级 LLM 并发占用。
+- `worker_heartbeat`：worker 是否在线、最近心跳时间和 worker id。
+- `runtime_metrics`：`failed_total`、`timeout_total`、`retry_total`、`degraded_total`、`rejected_total`、`rate_limited_total`、`dead_letter_total`。
 
 ## 项目结构
 

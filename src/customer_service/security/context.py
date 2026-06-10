@@ -1,12 +1,13 @@
 ﻿"""
-开发日期：2026-06-02
-版本号：v0.2.2
-关联任务：v0.2.2 M2 - API 认证基线 / M3 - SecurityContext + tenant 绑定
+开发日期：2026-06-10
+版本号：v0.2.3
+关联任务：v0.2.2 M2 - API 认证基线 / v0.2.3 M1 - Admin 认证边界
 功能变化：
 1. 新增 SecurityContext 数据模型，包含 tenant_id、subject、roles、auth_scheme。
 2. 新增 require_auth FastAPI dependency，统一校验公开 API 的认证状态。
 3. 支持 Bearer Token 和 X-Signature 两种认证方式。
 4. 未认证请求返回 401，tenant 不匹配返回 403。
+5. 新增 require_admin_auth，管理 API 必须使用独立 Admin token。
 """
 
 from __future__ import annotations
@@ -106,6 +107,32 @@ async def require_auth(
             )
 
     # 认证失败 — 不泄露 token、签名内容或内部配置
+    raise HTTPException(
+        status_code=401,
+        detail="Unauthorized",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def require_admin_auth(
+    request: Request,
+    authorization: str | None = Header(default=None, description="Bearer <admin-token>"),
+) -> SecurityContext:
+    """FastAPI dependency：校验管理控制台 Admin 认证。"""
+    admin_token = getattr(request.app.state, "admin_token", "")
+    service_token = getattr(request.app.state, "service_token", "")
+
+    if authorization and admin_token and verify_bearer_token(authorization, admin_token):
+        return SecurityContext(
+            tenant_id="",
+            subject="admin",
+            roles=["admin"],
+            auth_scheme="admin_bearer_token",
+        )
+
+    if authorization and service_token and verify_bearer_token(authorization, service_token):
+        raise HTTPException(status_code=403, detail="Admin role required")
+
     raise HTTPException(
         status_code=401,
         detail="Unauthorized",

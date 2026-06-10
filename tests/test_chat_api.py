@@ -10,6 +10,8 @@
 5. v0.2.2: 适配认证基线，测试携带 Bearer Token。
 """
 
+import logging
+
 from fastapi.testclient import TestClient
 
 from src.customer_service.api.chat import create_chat_router
@@ -54,6 +56,33 @@ def test_chat_api_returns_standard_structure() -> None:
     assert payload["data"]["answer_mode"] == AnswerMode.RULE.value
     assert payload["data"]["llm_used"] is False
     assert payload["data"]["intent"] == "greeting"
+
+
+def test_chat_api_writes_sanitized_audit_log(caplog) -> None:
+    """Chat API 应记录脱敏审计日志，不写入用户消息或 token。"""
+    caplog.set_level(logging.INFO, logger="customer_service.chat.audit")
+    client = TestClient(app)
+
+    response = client.post(
+        "/v1/chat",
+        json={
+            "tenant_id": "tenant-a",
+            "message": "我的手机号是 13800138000",
+            "context": {},
+            "locale": "zh-CN",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    messages = "\n".join(record.getMessage() for record in caplog.records)
+    assert "action=chat.request" in messages
+    assert "result=success" in messages
+    assert "answer_mode=llm" in messages
+    assert "intent=llm_required" in messages
+    assert "tenant_id=tenant-a" in messages
+    assert "13800138000" not in messages
+    assert "local-dev-token" not in messages
 
 
 def test_rule_reply_does_not_call_llm() -> None:

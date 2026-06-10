@@ -9,6 +9,7 @@
 """
 
 from src.customer_service.concurrency.queue import InMemoryTaskQueue
+from src.customer_service.concurrency.runtime_metrics import InMemoryRuntimeMetrics
 from src.customer_service.concurrency.task_store import InMemoryTaskStore
 from src.customer_service.concurrency.tasks import TaskStatus
 from src.customer_service.concurrency.worker import TaskWorker, WorkerRunResult
@@ -37,6 +38,15 @@ class FailingLLM:
     def invoke(self, messages):
         """??????????????"""
         raise RuntimeError("provider failed with api_key=sk-secret")
+
+
+class RetryTrackingQueue(InMemoryTaskQueue):
+    """测试用队列：暴露 retry_or_dead_letter 以验证 worker 重试计数。"""
+
+    def retry_or_dead_letter(self, task):
+        """模拟失败后进入重试队列。"""
+        self.requeue_front(task)
+        return "retried"
 
 
 def _build_queue_and_store() -> tuple[InMemoryTaskQueue, InMemoryTaskStore]:
@@ -138,3 +148,51 @@ def test_worker_marks_failed_without_sensitive_error_detail() -> None:
     assert task.error == "worker execution failed"
     assert "sk-secret" not in task.error
     assert "provider failed" not in task.error
+
+
+def test_worker_runtime_metrics_count_timeout_failed_and_retry() -> None:
+    """worker 应记录 timeout、failed 和 retry 指标，供 metrics API 暴露。"""
+    queue, store = _build_queue_and_store()
+    timeout_decision = queue.enqueue(
+        tenant_id="tenant-a",
+        message="brand story",
+        context={},
+        idempotency_key="tenant-a:timeout:zh-CN",
+    )
+    metrics = InMemoryRuntimeMetrics()
+    timeout_worker = TaskWorker(
+        queue=queue,
+        store=store,
+        agent=CustomerAgent(llm=TimeoutLLM()),
+        result_ttl_seconds=60,
+        metrics=metrics,
+    )
+
+    assert timeout_worker.run_once() == WorkerRunResult.TIMEOUT
+    assert store.get_task(tenant_id="tenant-a", task_id=timeout_decision.task_id) is not None
+
+    retry_store = InMemoryTaskStore()
+    retry_queue = RetryTrackingQueue(
+        store=retry_store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+    retry_queue.enqueue(
+        tenant_id="tenant-a",
+        message="brand story",
+        context={},
+        idempotency_key="tenant-a:failed:zh-CN",
+    )
+    failed_worker = TaskWorker(
+        queue=retry_queue,
+        store=retry_store,
+        agent=CustomerAgent(llm=FailingLLM()),
+        result_ttl_seconds=60,
+        metrics=metrics,
+    )
+
+    assert failed_worker.run_once() == WorkerRunResult.FAILED
+    snapshot = metrics.snapshot()
+    assert snapshot["timeout_total"] == 1
+    assert snapshot["failed_total"] == 1
+    assert snapshot["retry_total"] == 1

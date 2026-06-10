@@ -1,16 +1,19 @@
 ﻿"""
 开发日期：2026-05-30
-版本号：v0.2.2
-关联任务：v0.2.2 M2 - API 认证基线 / M3 - tenant 绑定
+版本号：v0.2.3
+关联任务：v0.2.2 M2 - API 认证基线 / M3 - tenant 绑定 / v0.2.3 M8 - 降级指标
 功能变化：
 1. POST /v1/chat 改为 async 路由。
 2. 支持注入任务队列，需要 LLM 的请求可返回 queued。
 3. 未注入队列时保持 v0.1.0 同步 Agent 行为。
 4. v0.2.2: 接入认证 dependency (require_auth)，tenant 由认证上下文校验。
+5. v0.2.3: Redis 降级和队列拒绝时记录运行期指标。
+6. v0.2.3: Chat 请求写入脱敏审计日志，不记录用户消息、context 或 token。
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Protocol
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
@@ -21,10 +24,13 @@ from src.customer_service.concurrency.degradation import (
 )
 from src.customer_service.concurrency.queue import QueueStatus
 from src.customer_service.concurrency.redis_client import RedisHealth
+from src.customer_service.concurrency.runtime_metrics import RuntimeMetrics
 from src.customer_service.schemas.chat import AnswerMode, ChatAnswer, ChatRequest, ChatResponse
 from src.customer_service.security.context import SecurityContext, require_auth
 from src.customer_service.security.idempotency import make_idempotency_key
 from src.customer_service.service.customer_agent import CustomerAgent
+
+CHAT_AUDIT_LOGGER = logging.getLogger("customer_service.chat.audit")
 
 
 class TaskQueue(Protocol):
@@ -46,6 +52,7 @@ def create_chat_router(
     task_queue: TaskQueue | None = None,
     degradation_policy: DegradationPolicy | None = None,
     redis_health: RedisHealth | None = None,
+    metrics: RuntimeMetrics | None = None,
 ):
     """创建包含 /v1/chat 的 FastAPI 应用，便于单独测试。"""
     app = FastAPI(title="CustomerService Chat API")
@@ -55,6 +62,7 @@ def create_chat_router(
             task_queue=task_queue,
             degradation_policy=degradation_policy,
             redis_health=redis_health,
+            metrics=metrics,
         )
     )
     return app
@@ -65,8 +73,20 @@ def build_chat_router(
     task_queue: TaskQueue | None = None,
     degradation_policy: DegradationPolicy | None = None,
     redis_health: RedisHealth | None = None,
+    metrics: RuntimeMetrics | None = None,
 ) -> APIRouter:
-    """构建 Chat API router，接入认证 dependency 和 tenant 校验。"""
+    """构建 Chat API router，接入认证 dependency 和 tenant 校验。
+
+    学习说明：
+    metrics 是可选依赖。单元测试可以传 InMemoryRuntimeMetrics，
+    生产应用可以传 RedisRuntimeMetrics。这样 Chat API 不需要知道
+    指标到底存在内存里还是 Redis 里。
+
+    指标设计：
+    - degraded_total 表示系统进入降级路径；
+    - rejected_total 表示队列满或背压导致慢任务被拒绝；
+    - 队列拒绝通常也是一种降级，所以两个指标可能同时增加。
+    """
     router = APIRouter(
         prefix="/v1",
         tags=["chat"],
@@ -93,6 +113,12 @@ def build_chat_router(
         if task_queue is not None or degradation_policy is not None:
             rule_result = agent.route_rules(message=request.message, context=request.context)
             if not rule_result.llm_used:
+                _audit_chat(
+                    tenant_id=request.tenant_id,
+                    result="success",
+                    answer_mode=AnswerMode.RULE.value,
+                    intent=rule_result.intent.value,
+                )
                 return ChatResponse(
                     success=True,
                     data=ChatAnswer(
@@ -109,6 +135,13 @@ def build_chat_router(
                     llm_required=True,
                 )
                 if degradation.action == DegradationAction.REJECT_SLOW_TASK:
+                    _increment_metric(metrics, "degraded_total")
+                    _audit_chat(
+                        tenant_id=request.tenant_id,
+                        result="degraded",
+                        answer_mode=AnswerMode.FALLBACK.value,
+                        intent=rule_result.intent.value,
+                    )
                     return ChatResponse(
                         success=True,
                         data=ChatAnswer(
@@ -131,6 +164,14 @@ def build_chat_router(
                 ),
             )
             if decision.status == QueueStatus.REJECTED:
+                _increment_metric(metrics, "rejected_total")
+                _increment_metric(metrics, "degraded_total")
+                _audit_chat(
+                    tenant_id=request.tenant_id,
+                    result="rejected",
+                    answer_mode=AnswerMode.FALLBACK.value,
+                    intent=rule_result.intent.value,
+                )
                 return ChatResponse(
                     success=True,
                     data=ChatAnswer(
@@ -141,6 +182,12 @@ def build_chat_router(
                         retry_after_seconds=decision.retry_after_seconds,
                     ),
                 )
+            _audit_chat(
+                tenant_id=request.tenant_id,
+                result="queued",
+                answer_mode=AnswerMode.QUEUED.value,
+                intent=rule_result.intent.value,
+            )
             return ChatResponse(
                 success=True,
                 data=ChatAnswer(
@@ -159,6 +206,40 @@ def build_chat_router(
             context=request.context,
             locale=request.locale,
         )
+        _audit_chat(
+            tenant_id=request.tenant_id,
+            result="success",
+            answer_mode=answer.answer_mode.value,
+            intent=answer.intent,
+        )
         return ChatResponse(success=True, data=answer)
 
     return router
+
+
+def _increment_metric(metrics: RuntimeMetrics | None, name: str) -> None:
+    """递增运行期指标；未配置 metrics 时保持原行为。
+
+    学习说明：
+    旧调用路径可能没有传 metrics。用这个小函数集中处理 None，
+    可以避免在每个业务分支里重复写 if metrics is not None。
+    """
+    if metrics is not None:
+        metrics.increment(name)
+
+
+def _audit_chat(*, tenant_id: str, result: str, answer_mode: str, intent: str) -> None:
+    """写入 Chat API 脱敏审计日志，不记录 message、context、token。
+
+    学习说明：
+    客服对话可能包含手机号、邮箱、订单号等敏感信息。
+    审计日志只需要记录“发生了什么”和“走了哪条路径”，
+    不应该记录用户原始消息或完整上下文。
+    """
+    CHAT_AUDIT_LOGGER.info(
+        "action=chat.request result=%s tenant_id=%s answer_mode=%s intent=%s",
+        result,
+        tenant_id,
+        answer_mode,
+        intent,
+    )
