@@ -2,7 +2,7 @@
 
 可插拔的电商独立站智能客服服务，基于 Python、FastAPI、Redis 和 LangChain 相关抽象构建。
 
-当前仓库已经完成到 `v0.2.2` 的工程加固阶段，重点包括：
+当前仓库已经推进到 `v0.2.3` 的管理配置页开发阶段，重点包括：
 
 - 公开 API 认证基线
 - `SecurityContext` 与 tenant 绑定
@@ -10,6 +10,8 @@
 - Redis Lua 原子入队
 - `/live` 与 `/ready` 健康检查
 - worker 可靠消费：`processing queue / ack / retry / dead letter queue`
+- `admin_ui.mode` 宿主站接入模式
+- 内置 `/admin` 管理页和 `/v1/admin/config` 配置 API 的第一版能力
 
 这不是一个“已经接好所有业务插件的完整 SaaS 客服平台”，而是一个正在按学习型、可插拔、可服务化方向推进的后端项目。
 
@@ -34,6 +36,9 @@ CustomerService 的设计目标是把“智能客服能力”从宿主电商站�
 - `GET /v1/tasks/{task_id}`：查询异步任务状态
 - `POST /v1/tasks/{task_id}/cancel`：取消队列中的任务
 - `GET /v1/metrics/concurrency`：查看队列长度与并发占用
+- `GET /admin`：内置管理配置页，仅 `standalone_admin` 模式启用
+- `GET /v1/admin/config`：读取脱敏配置
+- `PUT /v1/admin/config`：保存 `config.yaml`，保存后需要重启 API / worker
 - `GET /health`、`/live`、`/ready`：系统健康检查
 - 低 token 规则直答
 - Redis 队列模式下的原子入队、并发限制、worker 消费
@@ -110,11 +115,7 @@ CustomerService/
 - API：`python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload`
 - worker：`python -m src.customer_service.worker`
 
-兼容入口：
-
-- `python -m uvicorn app.main:app --port 8001`
-
-`app.main:app` 只是兼容包装层，内部仍然导入 `src.customer_service.main:app`。后续开发、测试、文档和部署统一以 `src.customer_service.main:app` 为主。
+兼容入口仅用于历史过渡。`app.main:app` 只是包装层，内部仍然导入 `src.customer_service.main:app`。后续开发、测试、文档和部署统一以 `src.customer_service.main:app` 为主。
 
 ## 快速开始
 
@@ -148,11 +149,12 @@ copy config.yaml.example config.yaml
 ```env
 CUSTOMER_SERVICE_API_TOKEN=change-me-service-token
 CUSTOMER_SERVICE_HMAC_SECRET=change-me-hmac-secret
+CUSTOMER_SERVICE_ADMIN_TOKEN=change-me-admin-token
 CUSTOMER_SERVICE_REDIS_URL=redis://127.0.0.1:6379/0
 CUSTOMER_SERVICE_LLM_API_KEY=sk-your-api-key
 ```
 
-### 本机非 Docker 启动
+### 本机 Python（开发推荐）
 
 优先使用本机 Python + 本机 Redis 进行学习和开发。
 
@@ -225,14 +227,33 @@ docker build -t customer-service-agent:v0.2.2 .
 | `GET` | `/live` | 进程存活检查 |
 | `GET` | `/ready` | 依赖就绪检查 |
 
-### 管理 API 现状
+### 管理 API
 
-仓库里已经有以下管理路由模块：
+v0.2.3 新增了基础配置管理能力：
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/admin` | 内置管理配置页，仅 `standalone_admin` 模式启用 |
+| `GET` | `/v1/admin/config` | 读取脱敏配置 |
+| `PUT` | `/v1/admin/config` | 保存 `config.yaml`，保存后需要重启 API / worker |
+
+宿主站接入时不必强制使用本项目页面，可以通过 `admin_ui.mode` 选择控制界面形态：
+
+| 模式 | 行为 | 适用场景 |
+|------|------|----------|
+| `standalone_admin` | 启用 `/admin` 和 `/v1/admin/config` | 本机学习、独立部署 |
+| `headless_admin_api` | 禁用 `/admin`，保留受保护配置 API | 宿主站自己做后台页面 |
+| `host_managed` | 禁用 `/admin`，配置写入只读或禁用 | 宿主站配置中心统一管理 |
+| `disabled` | 关闭管理页面和管理 API | 生产最小攻击面 |
+
+管理 API 只返回 secret 的环境变量名和配置状态，不返回真实 token、HMAC secret、LLM API key 或 Redis URL。
+
+仓库里还保留以下历史管理路由模块：
 
 - `src/customer_service/api/admin_knowledge.py`
 - `src/customer_service/api/admin_templates.py`
 
-但默认 `create_app()` 还没有挂载这些路由，因此 README 不把它们写成“开箱即用的当前运行能力”。
+但默认 `create_app()` 还没有挂载这些知识库和模板管理路由，因此 README 不把它们写成“开箱即用的当前运行能力”。
 
 ## 调用示例
 
@@ -289,6 +310,7 @@ curl -X POST http://127.0.0.1:8001/v1/chat \
 - `knowledge`：本地知识库、宿主站知识库开关
 - `templates`：模板默认语言等
 - `security`：认证环境变量、字段 allowlist / denylist
+- `admin_ui`：内置管理页和宿主站接入模式
 - `redis`：Redis URL 与超时配置
 - `concurrency`：队列上限、LLM 并发、TTL、出队阻塞时间
 
@@ -303,7 +325,8 @@ curl -X POST http://127.0.0.1:8001/v1/chat \
 
 - `CustomerAgent` 默认仍使用 `FakeChatModel`，真实 LLM 工厂尚未接入默认应用装配
 - 本地知识库、宿主站知识库、模板系统尚未完整接入默认聊天主流程
-- admin 路由模块存在，但未在默认应用中挂载
+- 知识库和模板 admin 路由模块存在，但未在默认应用中挂载
+- `/v1/admin/config` 保存配置后默认需要重启 API 和 worker 才会生效
 - 项目已经具备 Redis 队列和 worker 的可靠消费基础，但还不是完整生产级 SaaS 平台
 
 ## 测试
@@ -338,7 +361,7 @@ python -m pytest --collect-only -q
 
 1. `README.md`
 2. `doc/documents/learning-notes/README.md`
-3. `doc/documents/learning-notes/phase-01` 到 `phase-21`
+3. `doc/documents/learning-notes/phase-01` 到 `phase-25`
 4. `src/customer_service/main.py`、`api/chat.py`、`concurrency/queue.py`、`concurrency/worker.py`
 5. `tests/` 中对应模块测试
 6. `learning-code/` 中的镜像代码

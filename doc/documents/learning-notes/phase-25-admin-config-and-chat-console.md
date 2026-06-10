@@ -12,17 +12,17 @@
 
 这个页面不是普通前端页面，而是受保护的运维控制台。学习重点包括：Admin 认证、配置文件原子保存、secret 脱敏、前端 fetch 调试、queued 任务轮询和保存后重启的工程语义。
 
-## 本次计划内容
+## 本次完成内容
 
-- 新增 FastAPI 内置 `/admin` 页面。
-- 新增 `/v1/admin/config` 配置读取和保存 API。
-- 新增 `admin_ui.mode`，让宿主站可选择是否使用本项目控制界面。
-- 新增 `require_admin_auth`。
-- 配置保存前进行 Pydantic 校验。
-- 配置写入固定 `config.yaml`，保存前备份，写入时原子替换。
-- 问答测试台复用 `/v1/chat`。
-- queued 任务通过 `/v1/tasks/{task_id}` 轮询。
-- 更新 README、`learning-code/` 和学习记录索引。
+- 新增 `AdminUIConfig`，支持 `standalone_admin`、`headless_admin_api`、`host_managed`、`disabled` 四种宿主站接入模式。
+- 新增 `require_admin_auth`，让管理 API 使用独立 Admin token，不把普通 service token 当作管理权限。
+- 新增 `/v1/admin/config`，支持脱敏读取配置和安全保存 `config.yaml`。
+- 新增配置保存服务，包含 secret 明文字段拒绝、Pydantic 校验、备份和原子替换。
+- 新增 FastAPI 内置 `/admin` 页面和最小 JavaScript 测试台入口。
+- 更新 `.env.example` 和 `config.yaml.example`，加入 Admin token 和 `admin_ui` 示例。
+- 修复 Redis processing queue 的 ack 格式不一致问题，避免处理完成的任务残留在 processing 队列。
+- 同步 `learning-code/` 中的配置、认证、主应用、配置 API、配置服务和 Redis queue 学习镜像。
+- 更新 README 和学习记录索引。
 
 ## 涉及文件
 
@@ -31,6 +31,13 @@
 - [管理配置页任务清单](../../specs/customer-service-agent/v0.2.3-admin-config-console-tasks.md)
 - [管理配置页检查清单](../../specs/customer-service-agent/v0.2.3-admin-config-console-checklist.md)
 - [管理配置页评审导航页](../CustomerService-v0.2.3-admin-config-console-review.md)
+- [运行版配置模型](../../../src/customer_service/core/config.py)
+- [运行版 Admin 配置 API](../../../src/customer_service/api/admin_config.py)
+- [运行版配置保存服务](../../../src/customer_service/admin/config_service.py)
+- [运行版安全上下文](../../../src/customer_service/security/context.py)
+- [运行版主应用入口](../../../src/customer_service/main.py)
+- [学习镜像配置保存服务](../../../learning-code/customer_service/admin/config_service.py)
+- [v0.2.3 配置页测试](../../../tests/test_admin_config_console.py)
 
 ## Python 知识点
 
@@ -238,4 +245,14 @@ git diff --check
 
 ## 验收结果
 
-本阶段当前为文档规划阶段。后续进入代码实现时，需要同时完成运行版源码、`learning-code/` 学习镜像、README 和本学习记录的实现结果补充。
+本阶段已完成第一批 P0/P1 基础能力：Admin UI 接入模式、Admin 认证、配置 API、配置脱敏读取、安全保存、内置页面骨架、Redis processing ack 修复、README 和 `learning-code/` 同步。
+
+已通过：
+
+```powershell
+python -m pytest -q
+python -m ruff check src tests
+git diff --check
+```
+
+剩余后续任务包括：完整配置表单交互、queued 自动轮询 UI、审计日志、worker heartbeat、`/ready` 增强和更完整的可观测性指标。

@@ -83,7 +83,10 @@ python -m ruff check src tests
 python -m uvicorn src.customer_service.main:app --port 8001
 .\scripts\dev\check_redis.ps1
 python -m pytest -q -m integration
+python scripts/local_queue_simulation.py --connections 15 --workers 25
 ```
+
+调试时要区分 `RATE_LIMITED`、`QUEUE_FULL` 和 worker 未运行三类情况。`100000 RPS` 不是本阶段目标，本阶段讨论的是 100000+ 连接或排队会话能力，而不是 100000 个 LLM 请求同时执行。
 
 ## 常见错误
 

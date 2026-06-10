@@ -30,8 +30,9 @@
 22. `phase-22-request-lifecycle.md`：**文档整改新增** — 请求生命周期总览、API 到 worker 的完整主线。
 23. `phase-23-redis-key-and-state-machine.md`：**文档整改新增** — Redis key 语义、任务状态机、幂等和并发令牌。
 24. `phase-24-test-map.md`：**文档整改新增** — 测试地图、单测 / 集成 / 验收的区别。
-25. `learning-note-template.md`：**文档整改新增** — 阶段学习记录统一模板。
-26. `naming-and-terms.md`：**文档整改新增** — 术语与命名约定，统一宿主站、tenant、worker、LLM、Redis 的写法。
+25. `phase-25-admin-config-and-chat-console.md`：**v0.2.3 新增** — 管理配置页、Admin 认证、宿主站接入模式、配置保存和问答测试台。
+26. `learning-note-template.md`：**文档整改新增** — 阶段学习记录统一模板。
+27. `naming-and-terms.md`：**文档整改新增** — 术语与命名约定，统一宿主站、tenant、worker、LLM、Redis 的写法。
 
 > 说明：当前索引中还没有单独的 `phase-13` 文档，这是本轮文档整改的待补项之一。阅读时可以先按 `phase-12 -> phase-14` 继续，不影响理解主线演进。
 
