@@ -7,6 +7,7 @@
 2. InMemoryTaskQueue 用于无 Redis 的本地测试。
 3. v0.2.2 M5: RedisTaskQueue.enqueue 使用 Lua 脚本实现原子入队。
 4. v0.2.2 M7: 增加 processing queue、ack、retry count、dead letter queue。
+5. v0.2.4: 增加 processing queue 显式恢复接口，供 worker 崩溃后重排任务。
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from enum import StrEnum
 from typing import Any
 
 from src.customer_service.concurrency.task_store import InMemoryTaskStore
-from src.customer_service.concurrency.tasks import ChatTask
+from src.customer_service.concurrency.tasks import ChatTask, TaskStatus
 
 
 class QueueStatus(StrEnum):
@@ -316,6 +317,40 @@ class RedisTaskQueue:
         item = self._processing_item(task.tenant_id, task.id)
         self.redis.lrem(self.processing_queue_key, 1, item)
 
+    def recover_processing_tasks(self) -> int:
+        """将 processing queue 中未完成的任务恢复回等待队列。
+
+        学习说明：
+        worker 从等待队列取出任务后，会先放入 processing queue。
+        如果 worker 在执行 LLM 期间崩溃，ack 不会执行，任务就会留在 processing。
+        这个方法用于显式恢复：扫描 processing，把非终态任务重新放回等待队列，
+        同时清理 processing 项。
+
+        注意：
+        v0.2.4 当前实现是显式恢复入口，不是自动超时 reaper。
+        未来如果有多个 worker 同时运行，应继续增加 started_at 和超时判断，
+        避免把正在正常执行的任务错误重排。
+        """
+        recovered = 0
+        for raw_item in list(self.redis.lrange(self.processing_queue_key, 0, -1)):
+            item = _decode_redis_text(raw_item)
+            payload = json.loads(item)
+            tenant_id = payload["tenant_id"]
+            task_id = payload["task_id"]
+            task = self.store.get_task(tenant_id=tenant_id, task_id=task_id)
+            if task is not None and task.status not in _TERMINAL_TASK_STATUSES:
+                if task.status != TaskStatus.QUEUED:
+                    self.store.update_task_status(
+                        tenant_id=tenant_id,
+                        task_id=task_id,
+                        status=TaskStatus.QUEUED,
+                    )
+                    task = task.with_status(TaskStatus.QUEUED)
+                self.requeue_front(task)
+                recovered += 1
+            self.redis.lrem(self.processing_queue_key, 1, item)
+        return recovered
+
     def requeue_front(self, task: ChatTask) -> None:
         """将任务放回队首（重试）。"""
         self.redis.lpush(self.queue_key, self._queue_item(task))
@@ -397,3 +432,12 @@ def _decode_redis_text(raw: object) -> str:
     if isinstance(raw, bytes):
         return raw.decode("utf-8")
     return str(raw)
+
+
+_TERMINAL_TASK_STATUSES = {
+    TaskStatus.SUCCEEDED,
+    TaskStatus.FAILED,
+    TaskStatus.TIMEOUT,
+    TaskStatus.CANCELLED,
+    TaskStatus.REJECTED,
+}

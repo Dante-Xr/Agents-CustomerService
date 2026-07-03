@@ -8,6 +8,9 @@
 3. 保留原有 bearer token、HMAC、脱敏测试。
 """
 
+import json
+import time
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -46,6 +49,26 @@ def test_verify_hmac_signature_accepts_valid_signature() -> None:
 def test_verify_hmac_signature_rejects_wrong_signature() -> None:
     """HMAC 签名错误时应该被拒绝。"""
     assert verify_hmac_signature(b"{}", "1710000000", "bad-signature", "hmac-secret") is False
+
+
+def test_verify_hmac_signature_rejects_timestamp_outside_window() -> None:
+    """v0.2.4: HMAC 时间戳超出允许窗口时应拒绝，防止旧请求重放。"""
+    body = b'{"message":"hello"}'
+    timestamp = "1000"
+    secret = "hmac-secret"
+    signature = verify_hmac_signature.create_signature(body, timestamp, secret)
+
+    assert (
+        verify_hmac_signature(
+            body,
+            timestamp,
+            signature,
+            secret,
+            now=2000,
+            max_age_seconds=300,
+        )
+        is False
+    )
 
 
 def test_redact_sensitive_text_masks_common_customer_data() -> None:
@@ -182,6 +205,22 @@ class TestAPIAuthentication:
         response = auth_client.post("/v1/chat", json=body, headers=auth_headers)
         assert response.status_code == 200
 
+    def test_chat_api_rejects_bearer_tenant_mismatch(
+        self, auth_client: TestClient, auth_headers: dict[str, str]
+    ) -> None:
+        """v0.2.4: 认证上下文 tenant 与请求体 tenant 不一致时应拒绝。"""
+        body = {
+            "tenant_id": "tenant-body",
+            "message": "hello",
+            "context": {},
+            "locale": "zh-CN",
+        }
+        headers = {**auth_headers, "X-Tenant-Id": "tenant-auth"}
+
+        response = auth_client.post("/v1/chat", json=body, headers=headers)
+
+        assert response.status_code == 403
+
     def test_tasks_api_returns_401_without_auth(self, auth_client: TestClient) -> None:
         """未认证访问 /v1/tasks/{task_id} 应返回 401。"""
         response = auth_client.get("/v1/tasks/some-task?tenant_id=test-tenant")
@@ -196,6 +235,65 @@ class TestAPIAuthentication:
         """非公开 API（如 /health）应跳过认证检查。"""
         response = auth_client.get("/health")
         assert response.status_code == 200
+
+    def test_chat_api_rejects_stale_hmac_timestamp(self, auth_client: TestClient) -> None:
+        """v0.2.4: HMAC 签名正确但时间戳过旧时，公开 API 应返回 401。"""
+        body = json.dumps(
+            {
+                "tenant_id": "test-tenant",
+                "message": "hello",
+                "context": {},
+                "locale": "zh-CN",
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        timestamp = "1000"
+        signature = verify_hmac_signature.create_signature(
+            body,
+            timestamp,
+            "test-hmac-secret",
+        )
+
+        response = auth_client.post(
+            "/v1/chat",
+            content=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Timestamp": timestamp,
+                "X-Signature": signature,
+            },
+        )
+
+        assert response.status_code == 401
+
+    def test_chat_api_rejects_replayed_hmac_signature(self, auth_client: TestClient) -> None:
+        """v0.2.4: 同一个有效 HMAC 签名重复使用时，第二次请求应被拒绝。"""
+        body = json.dumps(
+            {
+                "tenant_id": "test-tenant",
+                "message": "hello",
+                "context": {},
+                "locale": "zh-CN",
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        timestamp = str(int(time.time()))
+        signature = verify_hmac_signature.create_signature(
+            body,
+            timestamp,
+            "test-hmac-secret",
+        )
+        headers = {
+            "Content-Type": "application/json",
+            "X-Timestamp": timestamp,
+            "X-Signature": signature,
+        }
+
+        first = auth_client.post("/v1/chat", content=body, headers=headers)
+        second = auth_client.post("/v1/chat", content=body, headers=headers)
+
+        assert first.status_code == 200
+        assert second.status_code == 401
 
     def test_live_endpoint_skips_auth(self, auth_client: TestClient) -> None:
         """非公开 API（如 /live）应跳过认证检查。"""

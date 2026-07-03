@@ -15,6 +15,8 @@ from src.customer_service.concurrency.heartbeat import RedisWorkerHeartbeat
 from src.customer_service.core.config import (
     AppConfig,
     ConcurrencyConfig,
+    ObservabilityConfig,
+    RateLimitConfig,
     RedisConfig,
     SecurityConfig,
 )
@@ -206,3 +208,99 @@ def test_create_app_keeps_rule_reply_when_redis_is_unavailable() -> None:
     payload = response.json()
     assert payload["data"]["answer_mode"] == "rule"
     assert payload["data"]["llm_used"] is False
+
+
+def test_create_app_rate_limits_chat_requests_when_enabled() -> None:
+    """v0.2.4: 请求级限流启用后，应保护 /v1/chat 并返回 429。"""
+    config = AppConfig(
+        redis=RedisConfig(url=None),
+        concurrency=ConcurrencyConfig(mode="disabled"),
+        rate_limit=RateLimitConfig(
+            enabled=True,
+            max_requests=2,
+            window_seconds=60,
+            protected_path_prefixes=["/v1/chat"],
+        ),
+        service_token="test-token",
+        hmac_secret="test-secret",
+    )
+    client = TestClient(create_app(config=config))
+    body = {"tenant_id": "tenant-a", "message": "hello", "context": {}, "locale": "zh-CN"}
+
+    assert client.post("/v1/chat", json=body, headers=AUTH_HEADERS).status_code == 200
+    assert client.post("/v1/chat", json=body, headers=AUTH_HEADERS).status_code == 200
+    limited = client.post("/v1/chat", json=body, headers=AUTH_HEADERS)
+
+    assert limited.status_code == 429
+    assert limited.json()["detail"] == "Too many requests"
+
+
+def test_create_app_does_not_mount_prometheus_metrics_by_default() -> None:
+    """v0.2.4: Prometheus /metrics 默认关闭，避免本机开发意外暴露指标。"""
+    client = TestClient(create_app(config=_redis_queue_config(), redis=FakeRedis()))
+
+    response = client.get("/metrics")
+
+    assert response.status_code == 404
+
+
+def test_create_app_mounts_prometheus_metrics_when_enabled() -> None:
+    """v0.2.4: 启用 Prometheus 后，应暴露标准文本指标且不影响业务 metrics。"""
+    config = _redis_queue_config().model_copy(
+        update={"observability": ObservabilityConfig(prometheus_enabled=True)}
+    )
+    client = TestClient(create_app(config=config, redis=FakeRedis()))
+
+    assert client.get("/health").status_code == 200
+    concurrency_response = client.get("/v1/metrics/concurrency", headers=AUTH_HEADERS)
+    metrics_response = client.get("/metrics")
+
+    assert concurrency_response.status_code == 200
+    assert metrics_response.status_code == 200
+    assert metrics_response.headers["content-type"].startswith("text/plain")
+    metrics_text = metrics_response.text
+    assert "customer_service_http_requests_total" in metrics_text
+    assert 'method="GET",path="/health",status_code="200"' in metrics_text
+    assert "customer_service_http_request_duration_seconds_sum" in metrics_text
+
+
+def test_create_app_does_not_add_trace_headers_by_default() -> None:
+    """v0.2.4: trace 默认关闭，避免改变默认 HTTP 响应。"""
+    client = TestClient(create_app(config=_redis_queue_config(), redis=FakeRedis()))
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert "x-trace-id" not in response.headers
+    assert "traceparent" not in response.headers
+
+
+def test_create_app_adds_trace_headers_when_enabled() -> None:
+    """v0.2.4: 启用 trace 后，应生成可传播的 trace header 且不影响业务响应。"""
+    config = _redis_queue_config().model_copy(
+        update={"observability": ObservabilityConfig(trace_enabled=True)}
+    )
+    client = TestClient(create_app(config=config, redis=FakeRedis()))
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    trace_id = response.headers["x-trace-id"]
+    traceparent = response.headers["traceparent"]
+    assert len(trace_id) == 32
+    assert traceparent.startswith(f"00-{trace_id}-")
+
+
+def test_create_app_reuses_incoming_traceparent_when_trace_enabled() -> None:
+    """v0.2.4: 存在上游 traceparent 时应复用 trace_id，方便跨服务串联。"""
+    config = _redis_queue_config().model_copy(
+        update={"observability": ObservabilityConfig(trace_enabled=True)}
+    )
+    client = TestClient(create_app(config=config, redis=FakeRedis()))
+    traceparent = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"
+
+    response = client.get("/health", headers={"traceparent": traceparent})
+
+    assert response.status_code == 200
+    assert response.headers["x-trace-id"] == "0123456789abcdef0123456789abcdef"

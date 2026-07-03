@@ -8,10 +8,14 @@
 3. 支持 Bearer Token 和 X-Signature 两种认证方式。
 4. 未认证请求返回 401，tenant 不匹配返回 403。
 5. 新增 require_admin_auth，管理 API 必须使用独立 Admin token。
+6. v0.2.4: HMAC 认证默认校验 300 秒时间窗。
+7. v0.2.4: HMAC 认证增加进程内签名重放缓存。
+8. v0.2.4: 认证上下文支持从 X-Tenant-Id 读取 tenant。
 """
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 from fastapi import Header, HTTPException, Request
@@ -42,6 +46,7 @@ _PUBLIC_API_PREFIXES = (
     "/v1/tasks/",
     "/v1/metrics/concurrency",
 )
+DEFAULT_HMAC_MAX_AGE_SECONDS = 300
 
 
 def _is_public_api(path: str) -> bool:
@@ -54,6 +59,7 @@ async def require_auth(
     authorization: str | None = Header(default=None, description="Bearer <token>"),
     x_signature: str | None = Header(default=None, alias="X-Signature"),
     x_timestamp: str | None = Header(default=None, alias="X-Timestamp"),
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
 ) -> SecurityContext:
     """FastAPI dependency：校验请求认证状态并返回 SecurityContext。
 
@@ -75,10 +81,11 @@ async def require_auth(
 
     if authorization and service_token:
         if verify_bearer_token(authorization, service_token):
-            # Bearer Token 认证成功，tenant_id 从 query 或 body 中获取
-            # 注意：这里只做认证，tenant 绑定在 M3 中由路由内部校验
+            # 学习说明：
+            # X-Tenant-Id 会进入 SecurityContext，路由再用它和请求体 tenant_id 比较。
+            # 这样 tenant 不再只来自请求体，能发现“认证 tenant”和“业务 tenant”不一致。
             return SecurityContext(
-                tenant_id="",  # 由路由后续校验
+                tenant_id=(x_tenant_id or "").strip(),
                 subject="service-account",
                 roles=["service"],
                 auth_scheme="bearer_token",
@@ -98,9 +105,25 @@ async def require_auth(
         except (AttributeError, LookupError):
             hmac_secret = ""
 
-        if hmac_secret and verify_hmac_signature(body, x_timestamp, x_signature, hmac_secret):
+        max_age_seconds = getattr(
+            request.app.state,
+            "hmac_max_age_seconds",
+            DEFAULT_HMAC_MAX_AGE_SECONDS,
+        )
+        if hmac_secret and verify_hmac_signature(
+            body,
+            x_timestamp,
+            x_signature,
+            hmac_secret,
+            max_age_seconds=max_age_seconds,
+        ) and _accept_hmac_once(
+            request=request,
+            timestamp=x_timestamp,
+            signature=x_signature,
+            max_age_seconds=max_age_seconds,
+        ):
             return SecurityContext(
-                tenant_id="",
+                tenant_id=(x_tenant_id or "").strip(),
                 subject="hmac-verified",
                 roles=["service"],
                 auth_scheme="hmac",
@@ -112,6 +135,37 @@ async def require_auth(
         detail="Unauthorized",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def _accept_hmac_once(
+    *,
+    request: Request,
+    timestamp: str,
+    signature: str,
+    max_age_seconds: int,
+) -> bool:
+    """在当前进程内接受一次 HMAC 签名，重复签名视为重放。
+
+    学习说明：
+    这是 v0.2.4 的最小防重放实现。它适合单进程学习和本地开发。
+    生产多实例部署时，应把 replay cache 放到 Redis，并设置短 TTL。
+    """
+    cache = getattr(request.app.state, "hmac_replay_cache", None)
+    if cache is None:
+        cache = {}
+        request.app.state.hmac_replay_cache = cache
+
+    now = int(time.time())
+    expired_keys = [key for key, expires_at in cache.items() if expires_at <= now]
+    for key in expired_keys:
+        cache.pop(key, None)
+
+    replay_key = f"{timestamp}:{signature}"
+    if replay_key in cache:
+        return False
+
+    cache[replay_key] = now + max_age_seconds
+    return True
 
 
 async def require_admin_auth(

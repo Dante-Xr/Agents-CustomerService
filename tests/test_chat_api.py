@@ -15,9 +15,12 @@ import logging
 from fastapi.testclient import TestClient
 
 from src.customer_service.api.chat import create_chat_router
+from src.customer_service.knowledge.models import KnowledgeEntry
 from src.customer_service.main import app
 from src.customer_service.schemas.chat import AnswerMode
 from src.customer_service.service.customer_agent import CustomerAgent
+from src.customer_service.service.llm_tracing import InMemoryLLMTraceSink
+from src.customer_service.templates.models import RenderedTemplate
 
 # v0.2.2: 本地开发默认 token
 AUTH_HEADERS = {"Authorization": "Bearer local-dev-token"}
@@ -37,6 +40,37 @@ class EchoLLM:
     def invoke(self, messages):
         """返回固定 LLM 回复。"""
         return "这是 LLM 生成的回复。"
+
+
+class TrackingLLM(EchoLLM):
+    """可统计调用次数的测试 LLM。"""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def invoke(self, messages):
+        self.calls += 1
+        return super().invoke(messages)
+
+
+class StaticTemplateService:
+    """测试用模板服务。"""
+
+    def __init__(self, rendered: RenderedTemplate) -> None:
+        self.rendered = rendered
+
+    def render_exact_reply(self, **kwargs) -> RenderedTemplate:
+        return self.rendered
+
+
+class StaticKnowledgeService:
+    """测试用知识库服务。"""
+
+    def __init__(self, entries: list[KnowledgeEntry]) -> None:
+        self.entries = entries
+
+    def search(self, **kwargs) -> list[KnowledgeEntry]:
+        return self.entries
 
 
 def test_chat_api_returns_standard_structure() -> None:
@@ -128,6 +162,95 @@ def test_llm_timeout_returns_fallback() -> None:
     assert result.answer_mode == AnswerMode.FALLBACK
     assert result.llm_used is True
     assert "暂时无法生成完整回复" in result.answer
+
+
+def test_llm_tracing_records_metadata_without_raw_sensitive_payload() -> None:
+    """v0.2.4: LLM tracing 只记录脱敏元数据，不保存原始 message/context。"""
+    trace_sink = InMemoryLLMTraceSink()
+    agent = CustomerAgent(llm=EchoLLM(), llm_trace_sink=trace_sink)
+
+    result = agent.chat(
+        tenant_id="tenant-a",
+        message="品牌理念，我的邮箱是 user@example.com",
+        context={"password": "secret", "phone": "13800138000"},
+        locale="zh-CN",
+    )
+
+    assert result.answer_mode == AnswerMode.LLM
+    assert len(trace_sink.events) == 1
+    event = trace_sink.events[0]
+    assert event.provider == "unknown"
+    assert event.model == "unknown"
+    assert event.answer_mode == AnswerMode.LLM.value
+    assert event.intent == "llm_required"
+    assert event.latency_ms >= 0
+    assert event.message_preview == "品牌理念，我的邮箱是 [EMAIL]"
+    assert "user@example.com" not in event.message_preview
+    assert "13800138000" not in str(event.context_preview)
+    assert "secret" not in str(event.context_preview)
+
+
+def test_agent_pipeline_uses_template_before_knowledge_and_llm() -> None:
+    """v0.2.4: 主链路应按 rule -> template 顺序短路，不调用知识库和 LLM。"""
+    llm = TrackingLLM()
+    agent = CustomerAgent(
+        llm=llm,
+        template_service=StaticTemplateService(
+            RenderedTemplate(answer="模板回复", template_id="tpl-1", llm_used=False)
+        ),
+        knowledge_service=StaticKnowledgeService(
+            [
+                KnowledgeEntry(
+                    tenant_id="tenant-a",
+                    title="品牌理念",
+                    content="知识库回复",
+                    tags=["brand"],
+                ).publish()
+            ]
+        ),
+    )
+
+    result = agent.chat(
+        tenant_id="tenant-a",
+        message="品牌理念",
+        context={},
+        locale="zh-CN",
+    )
+
+    assert result.answer_mode == AnswerMode.TEMPLATE
+    assert result.answer == "模板回复"
+    assert llm.calls == 0
+    assert agent.last_pipeline_steps == ["rule", "template"]
+
+
+def test_agent_pipeline_uses_knowledge_before_llm_when_template_misses() -> None:
+    """v0.2.4: 模板未命中时应查询知识库，命中后不调用 LLM。"""
+    llm = TrackingLLM()
+    entry = KnowledgeEntry(
+        tenant_id="tenant-a",
+        title="品牌理念",
+        content="我们坚持长期主义。",
+        tags=["brand"],
+    ).publish()
+    agent = CustomerAgent(
+        llm=llm,
+        template_service=StaticTemplateService(RenderedTemplate(answer="", llm_used=False)),
+        knowledge_service=StaticKnowledgeService([entry]),
+    )
+
+    result = agent.chat(
+        tenant_id="tenant-a",
+        message="品牌理念",
+        context={},
+        locale="zh-CN",
+    )
+
+    assert result.answer_mode == AnswerMode.KNOWLEDGE
+    assert result.llm_used is False
+    assert "我们坚持长期主义。" in result.answer
+    assert result.knowledge_sources == [entry.id]
+    assert llm.calls == 0
+    assert agent.last_pipeline_steps == ["rule", "template", "knowledge"]
 
 
 def test_custom_chat_router_can_use_injected_agent() -> None:

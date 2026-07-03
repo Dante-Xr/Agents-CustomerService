@@ -9,6 +9,9 @@
 4. v0.2.2: 新增 app.state 存储认证配置，供 require_auth dependency 使用。
 5. v0.2.2: 新增 /live 和 /ready 端点。
 6. v0.2.3: 根据 admin_ui.mode 挂载 /admin 和 /v1/admin/config。
+7. v0.2.4: 根据 rate_limit 配置挂载请求级限流 middleware。
+8. v0.2.4: 根据 observability 配置挂载 Prometheus /metrics。
+9. v0.2.4: 根据 observability 配置挂载 trace middleware。
 """
 
 from __future__ import annotations
@@ -36,6 +39,12 @@ from src.customer_service.concurrency.runtime_metrics import (
     RedisRuntimeMetrics,
 )
 from src.customer_service.core.config import AppConfig, ConcurrencyConfig, RedisConfig
+from src.customer_service.observability.prometheus import (
+    PrometheusMetricsMiddleware,
+    PrometheusMetricsRegistry,
+)
+from src.customer_service.observability.tracing import TraceContextMiddleware
+from src.customer_service.security.rate_limit import InMemoryRateLimitMiddleware
 from src.customer_service.service.customer_agent import CustomerAgent
 
 SERVICE_NAME = "customer-service-agent"
@@ -52,6 +61,9 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
         version=SERVICE_VERSION,
         description="多租户客服对话代理。",
     )
+    _mount_prometheus_metrics(app=app, config=resolved_config)
+    _mount_trace_context(app=app, config=resolved_config)
+    _mount_rate_limit(app=app, config=resolved_config)
 
     # v0.2.2: 将认证配置写入 app.state，供 require_auth dependency 读取
     app.state.service_token = resolved_config.service_token
@@ -156,6 +168,38 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
         }
 
     return app
+
+
+def _mount_prometheus_metrics(*, app: FastAPI, config: AppConfig) -> None:
+    """按配置挂载 Prometheus 标准指标端点。"""
+    if not config.observability.prometheus_enabled:
+        return
+
+    registry = PrometheusMetricsRegistry()
+    app.add_middleware(PrometheusMetricsMiddleware, registry=registry)
+
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus_metrics() -> Response:
+        return Response(content=registry.render(), media_type="text/plain; version=0.0.4")
+
+
+def _mount_trace_context(*, app: FastAPI, config: AppConfig) -> None:
+    """按配置挂载基础 trace 上下文 middleware。"""
+    if not config.observability.trace_enabled:
+        return
+    app.add_middleware(TraceContextMiddleware)
+
+
+def _mount_rate_limit(*, app: FastAPI, config: AppConfig) -> None:
+    """按配置挂载请求级限流 middleware。"""
+    if not config.rate_limit.enabled:
+        return
+    app.add_middleware(
+        InMemoryRateLimitMiddleware,
+        max_requests=config.rate_limit.max_requests,
+        window_seconds=config.rate_limit.window_seconds,
+        protected_path_prefixes=config.rate_limit.protected_path_prefixes,
+    )
 
 
 def _mount_admin_surface(*, app: FastAPI, config: AppConfig) -> None:

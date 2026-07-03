@@ -7,6 +7,8 @@
 2. 新增 ConcurrencyConfig，用于读取队列、租户、LLM 并发和 TTL 阈值。
 3. 缺少 Redis URL 时自动进入 disabled 模式，避免误以为队列可用。
 4. 新增 AdminUIConfig，用于控制内置 /admin、管理 API 和宿主站接入模式。
+5. v0.2.4: 新增 RateLimitConfig，用于请求级限流配置。
+6. v0.2.4: 新增 ObservabilityConfig，用于控制 Prometheus 指标端点。
 """
 
 from __future__ import annotations
@@ -103,6 +105,27 @@ class ConcurrencyConfig(BaseModel):
     dequeue_block_seconds: int = Field(default=2, ge=1)
 
 
+class RateLimitConfig(BaseModel):
+    """请求级限流配置。"""
+
+    enabled: bool = False
+    max_requests: int = Field(default=60, ge=1)
+    window_seconds: int = Field(default=60, ge=1)
+    protected_path_prefixes: list[str] = Field(
+        default_factory=lambda: ["/v1/chat", "/v1/admin/", "/v1/tasks/"]
+    )
+
+
+class ObservabilityConfig(BaseModel):
+    """可观测性配置。"""
+
+    prometheus_enabled: bool = False
+    trace_enabled: bool = False
+    langfuse_enabled: bool = False
+    langfuse_public_key_env: str = "LANGFUSE_PUBLIC_KEY"
+    langfuse_secret_key_env: str = "LANGFUSE_SECRET_KEY"
+
+
 class AppConfig(BaseModel):
     """CustomerService Agent 总配置。"""
 
@@ -114,6 +137,8 @@ class AppConfig(BaseModel):
     admin_ui: AdminUIConfig = Field(default_factory=AdminUIConfig)
     redis: RedisConfig = Field(default_factory=RedisConfig)
     concurrency: ConcurrencyConfig = Field(default_factory=ConcurrencyConfig)
+    rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
+    observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
     config_file: Path = Path(DEFAULT_CONFIG_FILE)
     config_write_root: Path = Path(".")
     service_token: str
@@ -134,6 +159,8 @@ def load_config(
     admin_ui = AdminUIConfig.model_validate(raw_config.get("admin_ui", {}))
     redis = _build_redis_config(raw_config=raw_config, env_values=env_values)
     concurrency = _build_concurrency_config(raw_config=raw_config, redis=redis)
+    rate_limit = RateLimitConfig.model_validate(raw_config.get("rate_limit", {}))
+    observability = ObservabilityConfig.model_validate(raw_config.get("observability", {}))
     service_token = _require_env_value(env_values, security.bearer_token_env)
     hmac_secret = _require_env_value(env_values, security.hmac_secret_env)
     admin_token = env_values.get(admin_ui.admin_token_env, "").strip()
@@ -145,6 +172,8 @@ def load_config(
             "admin_ui": admin_ui.model_dump(),
             "redis": redis.model_dump(),
             "concurrency": concurrency.model_dump(),
+            "rate_limit": rate_limit.model_dump(),
+            "observability": observability.model_dump(),
             "config_file": resolved_config_file,
             "config_write_root": _resolve_config_write_root(env_values),
             "service_token": service_token,

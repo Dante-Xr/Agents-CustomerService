@@ -9,6 +9,9 @@
 4. v0.2.2: 新增 app.state 存储认证配置，供 require_auth dependency 使用。
 5. v0.2.2: 新增 /live 和 /ready 端点。
 6. v0.2.3: 根据 admin_ui.mode 挂载 /admin 和 /v1/admin/config。
+7. v0.2.4: 根据 rate_limit 配置挂载请求级限流 middleware。
+8. v0.2.4: 根据 observability 配置挂载 Prometheus /metrics。
+9. v0.2.4: 根据 observability 配置挂载 trace middleware。
 """
 
 from __future__ import annotations
@@ -36,6 +39,12 @@ from src.customer_service.concurrency.runtime_metrics import (
     RedisRuntimeMetrics,
 )
 from src.customer_service.core.config import AppConfig, ConcurrencyConfig, RedisConfig
+from src.customer_service.observability.prometheus import (
+    PrometheusMetricsMiddleware,
+    PrometheusMetricsRegistry,
+)
+from src.customer_service.observability.tracing import TraceContextMiddleware
+from src.customer_service.security.rate_limit import InMemoryRateLimitMiddleware
 from src.customer_service.service.customer_agent import CustomerAgent
 
 SERVICE_NAME = "customer-service-agent"
@@ -52,6 +61,9 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
         version=SERVICE_VERSION,
         description="多租户客服对话代理。",
     )
+    _mount_prometheus_metrics(app=app, config=resolved_config)
+    _mount_trace_context(app=app, config=resolved_config)
+    _mount_rate_limit(app=app, config=resolved_config)
 
     # v0.2.2: 将认证配置写入 app.state，供 require_auth dependency 读取
     app.state.service_token = resolved_config.service_token
@@ -156,6 +168,69 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
         }
 
     return app
+
+
+def _mount_prometheus_metrics(*, app: FastAPI, config: AppConfig) -> None:
+    """
+    按配置挂载 Prometheus 标准指标端点。
+
+    学习说明：
+    /metrics 是给 Prometheus 抓取的标准文本接口，它和业务诊断接口
+    /v1/metrics/concurrency 不是同一个东西。
+
+    - /metrics：偏基础设施监控，返回 text/plain，通常由监控系统抓取；
+    - /v1/metrics/concurrency：偏业务诊断，返回 JSON，需要认证。
+
+    当前默认关闭，避免本机开发时无意暴露指标。启用后，会先创建一个进程内
+    registry，再通过 middleware 收集每次 HTTP 请求的状态码和耗时。
+    """
+    if not config.observability.prometheus_enabled:
+        return
+
+    registry = PrometheusMetricsRegistry()
+    app.add_middleware(PrometheusMetricsMiddleware, registry=registry)
+
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus_metrics() -> Response:
+        return Response(content=registry.render(), media_type="text/plain; version=0.0.4")
+
+
+def _mount_trace_context(*, app: FastAPI, config: AppConfig) -> None:
+    """
+    按配置挂载基础 trace 上下文 middleware。
+
+    学习说明：
+    这里先做“可传播上下文”，不是完整 OpenTelemetry exporter。
+    它解决的是请求进入 CustomerService 后如何拿到 trace_id，并把 trace_id 返回给调用方。
+
+    后续可以把 TraceContextMiddleware 替换为 OpenTelemetry 官方 FastAPI
+    instrumentation，同时保留 observability.trace_enabled 这个配置开关。
+    """
+    if not config.observability.trace_enabled:
+        return
+    app.add_middleware(TraceContextMiddleware)
+
+
+def _mount_rate_limit(*, app: FastAPI, config: AppConfig) -> None:
+    """
+    按配置挂载请求级限流 middleware。
+
+    学习说明：
+    FastAPI 的 middleware 会包住后面注册的路由，所以这里在 create_app()
+    内部尽早调用。启用后，请求会先经过 InMemoryRateLimitMiddleware，
+    如果超过窗口阈值就直接返回 429，不再进入具体业务路由。
+
+    这个函数只负责“是否启用”和“把配置参数传给 middleware”，具体计数逻辑
+    放在 security/rate_limit.py，方便后续把进程内限流替换成 Redis/slowapi。
+    """
+    if not config.rate_limit.enabled:
+        return
+    app.add_middleware(
+        InMemoryRateLimitMiddleware,
+        max_requests=config.rate_limit.max_requests,
+        window_seconds=config.rate_limit.window_seconds,
+        protected_path_prefixes=config.rate_limit.protected_path_prefixes,
+    )
 
 
 def _mount_admin_surface(*, app: FastAPI, config: AppConfig) -> None:

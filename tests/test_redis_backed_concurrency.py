@@ -80,11 +80,42 @@ class FakeRedis:
         self.lists[name] = remaining
         return removed
 
+    def lrange(self, name: str, start: int, end: int) -> list[str]:
+        values = self.lists.get(name, [])
+        resolved_end = None if end == -1 else end + 1
+        return values[start:resolved_end]
+
     def scan_iter(self, match: str):
         prefix = match.rstrip("*")
         for key in list(self.values):
             if key.startswith(prefix):
                 yield key
+
+
+class AtomicLimiterRedis(FakeRedis):
+    """用于验证 RedisConcurrencyLimiter 必须走原子脚本路径的 Redis 替身。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.registered_script = ""
+        self.script_calls: list[tuple[list[str], list[object]]] = []
+
+    def register_script(self, script: str):
+        self.registered_script = script
+
+        def run_script(*, keys: list[str], args: list[object]):
+            self.script_calls.append((keys, args))
+            token_key = keys[0]
+            tenant_id = str(args[0])
+            if self.get(token_key) is not None:
+                return ["accepted"]
+            self.setex(token_key, int(args[3]), tenant_id)
+            return ["accepted"]
+
+        return run_script
+
+    def scan_iter(self, match: str):
+        raise AssertionError("atomic acquire must not scan before writing")
 
 
 def test_redis_task_store_saves_status_and_result_with_tenant_isolation() -> None:
@@ -168,6 +199,72 @@ def test_redis_task_queue_ack_removes_processing_item() -> None:
     queue.ack(task)
 
     assert redis.llen(queue.processing_queue_key) == 0
+
+
+def test_redis_task_queue_recovers_processing_item_after_worker_crash() -> None:
+    """worker 崩溃后 processing 中的任务应可恢复回等待队列。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=3600)
+    queue = RedisTaskQueue(
+        redis=redis,
+        store=store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+
+    decision = queue.enqueue(
+        tenant_id="tenant-a",
+        message="brand",
+        context={},
+        idempotency_key="tenant-a:brand:zh-CN",
+    )
+    task = queue.dequeue()
+
+    assert task is not None
+    assert task.id == decision.task_id
+    assert queue.queue_length() == 0
+    assert redis.llen(queue.processing_queue_key) == 1
+
+    recovered = queue.recover_processing_tasks()
+
+    assert recovered == 1
+    assert redis.llen(queue.processing_queue_key) == 0
+    assert queue.queue_length() == 1
+    recovered_task = queue.dequeue()
+    assert recovered_task is not None
+    assert recovered_task.id == decision.task_id
+
+
+def test_redis_task_queue_marks_running_processing_task_as_queued_when_recovered() -> None:
+    """已进入 running 的 processing 任务恢复后应重新变成 queued。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=3600)
+    queue = RedisTaskQueue(
+        redis=redis,
+        store=store,
+        max_global_queue_size=10,
+        max_tenant_queue_size=5,
+    )
+
+    decision = queue.enqueue(
+        tenant_id="tenant-a",
+        message="brand",
+        context={},
+        idempotency_key="tenant-a:brand:zh-CN",
+    )
+    task = queue.dequeue()
+    assert task is not None
+    store.update_task_status(
+        tenant_id="tenant-a",
+        task_id=task.id,
+        status=TaskStatus.RUNNING,
+    )
+
+    assert queue.recover_processing_tasks() == 1
+
+    recovered = store.get_task(tenant_id="tenant-a", task_id=decision.task_id)
+    assert recovered is not None
+    assert recovered.status == TaskStatus.QUEUED
 
 
 def test_redis_worker_rate_limit_requeue_clears_processing_item() -> None:
@@ -294,3 +391,38 @@ def test_redis_concurrency_limiter_enforces_global_and_tenant_limits() -> None:
     limiter.release_llm(tenant_id="tenant-a", token_id="task-1")
     assert limiter.acquire_llm(tenant_id="tenant-c", token_id="task-4").allowed is True
     assert limiter.snapshot().global_llm_in_use == 2
+
+
+def test_redis_concurrency_limiter_uses_atomic_script_for_acquire() -> None:
+    """Redis LLM 并发令牌获取必须通过原子脚本完成，避免 scan 后 set 的竞态。"""
+    redis = AtomicLimiterRedis()
+    limiter = RedisConcurrencyLimiter(
+        redis=redis,
+        max_global_llm_concurrency=1,
+        max_tenant_llm_concurrency=1,
+        token_ttl_seconds=30,
+    )
+
+    decision = limiter.acquire_llm(tenant_id="tenant-a", token_id="task-1")
+
+    assert decision.allowed is True
+    assert redis.script_calls
+    assert "SETEX" in redis.registered_script.upper()
+
+
+def test_redis_concurrency_snapshot_ignores_atomic_zset_keys() -> None:
+    """snapshot 只统计真实 token key，不应把原子脚本使用的 zset key 算作令牌。"""
+    redis = FakeRedis()
+    redis.values["cs:semaphore:tenant:tenant-a:llm"] = "zset-placeholder"
+    redis.values["cs:semaphore:tenant:tenant-a:llm:task-1"] = "tenant-a"
+    limiter = RedisConcurrencyLimiter(
+        redis=redis,
+        max_global_llm_concurrency=10,
+        max_tenant_llm_concurrency=10,
+        token_ttl_seconds=30,
+    )
+
+    snapshot = limiter.snapshot()
+
+    assert snapshot.global_llm_in_use == 1
+    assert snapshot.tenant_llm_in_use == {"tenant-a": 1}

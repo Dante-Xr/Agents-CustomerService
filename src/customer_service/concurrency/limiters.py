@@ -6,6 +6,7 @@
 1. 新增 LLM 并发的获取和释放接口。
 2. 支持全局和租户两个层级的 LLM 并发限制。
 3. 通过 TTL 超时自动释放，release 操作保持幂等。
+4. v0.2.4: Redis acquire 优先使用 Lua 脚本原子检查并写入令牌。
 """
 
 from __future__ import annotations
@@ -111,6 +112,40 @@ class InMemoryConcurrencyLimiter:
 class RedisConcurrencyLimiter:
     """Redis 支持的 LLM 并发限制器。"""
 
+    _ATOMIC_ACQUIRE_LUA = """
+local token_key = KEYS[1]
+local global_key = KEYS[2]
+local tenant_key = KEYS[3]
+
+local tenant_id = ARGV[1]
+local token_id = ARGV[2]
+local max_global = tonumber(ARGV[3])
+local max_tenant = tonumber(ARGV[4])
+local ttl_seconds = tonumber(ARGV[5])
+
+if redis.call('GET', token_key) then
+    return {'accepted'}
+end
+
+local now = redis.call('TIME')
+local now_ms = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', global_key, '-inf', now_ms)
+redis.call('ZREMRANGEBYSCORE', tenant_key, '-inf', now_ms)
+
+if redis.call('ZCARD', global_key) >= max_global then
+    return {'rejected', 'global llm concurrency limit reached'}
+end
+if redis.call('ZCARD', tenant_key) >= max_tenant then
+    return {'rejected', 'tenant llm concurrency limit reached'}
+end
+
+local expires_at = now_ms + ttl_seconds * 1000
+redis.call('SETEX', token_key, ttl_seconds, tenant_id)
+redis.call('ZADD', global_key, expires_at, token_key)
+redis.call('ZADD', tenant_key, expires_at, token_key)
+return {'accepted'}
+"""
+
     def __init__(
         self,
         *,
@@ -123,10 +158,22 @@ class RedisConcurrencyLimiter:
         self.max_global_llm_concurrency = max_global_llm_concurrency
         self.max_tenant_llm_concurrency = max_tenant_llm_concurrency
         self.token_ttl_seconds = token_ttl_seconds
+        try:
+            self._atomic_acquire = redis.register_script(self._ATOMIC_ACQUIRE_LUA)
+        except AttributeError:
+            self._atomic_acquire = None
 
     def acquire_llm(self, *, tenant_id: str, token_id: str) -> LimitDecision:
         """通过 Redis 获取 LLM 并发令牌。"""
         key = self._token_key(tenant_id=tenant_id, token_id=token_id)
+        if self._atomic_acquire is not None:
+            return self._acquire_llm_atomic(
+                tenant_id=tenant_id,
+                token_id=token_id,
+                token_key=key,
+            )
+
+        # 降级路径用于不支持 register_script 的测试替身；真实 Redis 应走 Lua。
         if self.redis.get(key) is not None:
             return LimitDecision(allowed=True)
 
@@ -147,16 +194,22 @@ class RedisConcurrencyLimiter:
 
     def release_llm(self, *, tenant_id: str, token_id: str) -> None:
         """释放 Redis LLM 并发令牌。"""
-        self.redis.delete(self._token_key(tenant_id=tenant_id, token_id=token_id))
+        token_key = self._token_key(tenant_id=tenant_id, token_id=token_id)
+        self.redis.delete(token_key)
+        if hasattr(self.redis, "zrem"):
+            self.redis.zrem(self._global_zset_key(), token_key)
+            self.redis.zrem(self._tenant_zset_key(tenant_id), token_key)
 
     def snapshot(self) -> ConcurrencySnapshot:
         """扫描 Redis 获取并发度快照。"""
         tenant_counts: dict[str, int] = {}
         total = 0
         for key in self.redis.scan_iter(match="cs:semaphore:tenant:*"):
-            total += 1
             key_text = key.decode("utf-8") if isinstance(key, bytes) else str(key)
             parts = key_text.split(":")
+            if len(parts) != 6 or parts[4] != "llm":
+                continue
+            total += 1
             tenant_id = parts[3]
             tenant_counts[tenant_id] = tenant_counts.get(tenant_id, 0) + 1
         return ConcurrencySnapshot(
@@ -167,3 +220,40 @@ class RedisConcurrencyLimiter:
     @staticmethod
     def _token_key(*, tenant_id: str, token_id: str) -> str:
         return f"cs:semaphore:tenant:{tenant_id}:llm:{token_id}"
+
+    def _acquire_llm_atomic(
+        self,
+        *,
+        tenant_id: str,
+        token_id: str,
+        token_key: str,
+    ) -> LimitDecision:
+        result = self._atomic_acquire(
+            keys=[token_key, self._global_zset_key(), self._tenant_zset_key(tenant_id)],
+            args=[
+                tenant_id,
+                token_id,
+                self.max_global_llm_concurrency,
+                self.max_tenant_llm_concurrency,
+                self.token_ttl_seconds,
+            ],
+        )
+        status = _decode_redis_text(result[0])
+        if status == "accepted":
+            return LimitDecision(allowed=True)
+        reason = _decode_redis_text(result[1]) if len(result) > 1 else "llm concurrency rejected"
+        return LimitDecision(allowed=False, reason=reason)
+
+    @staticmethod
+    def _global_zset_key() -> str:
+        return "cs:semaphore:global:llm"
+
+    @staticmethod
+    def _tenant_zset_key(tenant_id: str) -> str:
+        return f"cs:semaphore:tenant:{tenant_id}:llm"
+
+
+def _decode_redis_text(value: object) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8")
+    return str(value)

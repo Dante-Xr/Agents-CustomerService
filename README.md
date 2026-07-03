@@ -1,201 +1,69 @@
 # CustomerService Agent
 
-CustomerService 是一个面向电商独立站的可插拔智能客服服务，基于 Python、FastAPI、Redis 和 LangChain 相关抽象构建。
-
-当前仓库推进到 `v0.2.3`，重点能力已经从“聊天接口”扩展到“管理配置页 + 问答测试台 + 可靠消费 + 运行指标 + 宿主站接入模式”：
-
-- 公开 API 认证基线
-- `SecurityContext` 与 tenant 绑定
-- Redis 幂等键 hash 化
-- Redis Lua 原子入队
-- `/live`、`/ready`、`/health` 健康检查
-- worker 可靠消费：processing queue / ack / retry / dead letter queue
-- worker 心跳与运行期指标：失败、超时、重试、降级、拒绝、限流、死信计数
-- `admin_ui.mode` 宿主站接入模式
-- 内置 `/admin` 管理页和 `/v1/admin/config` 配置 API
-- 内置 Chat 问答测试台
-
-这不是一个已经把所有业务插件都接好的完整 SaaS 平台，而是一个正在按学习型、可插拔、可服务化方向推进的后端项目。
+> 面向电商独立站的可插拔智能客服服务，基于 Python、FastAPI、Redis 队列、worker 和 LangChain 相关抽象构建。
 
 [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111+-green.svg)](https://fastapi.tiangolo.com/)
 [![LangChain](https://img.shields.io/badge/LangChain-0.2+-orange.svg)](https://python.langchain.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-## 项目简介
+CustomerService 的目标是把“智能客服能力”从宿主电商站点中拆出来，作为独立服务运行。宿主站继续掌控用户身份、订单权限和业务数据；CustomerService 负责规则路由、模板回复、知识检索、异步排队、worker 消费和 LLM 调用。
 
-CustomerService 的设计目标，是把“智能客服能力”从宿主电商站点中拆出来，作为独立服务运行：
+## 当前状态
 
-- 宿主站继续掌控用户身份、订单权限和业务数据
-- CustomerService 负责规则路由、对话编排、知识检索、异步任务排队和 LLM 调用
-- 通过配置和适配器接入不同站点，而不是把客服逻辑直接写进业务代码
+当前功能阶段是 `v0.2.4 framework hardening`。这个阶段重点补齐安全、可靠性、可观测性和未来框架迁移边界。
 
-## 版本重点
+需要区分几个版本标识：
 
-`v0.2.3` 的主要变化，不是再扩展一个孤立接口，而是把“管理能力”补成一个完整闭环：
+| 标识 | 当前值 | 说明 |
+|------|--------|------|
+| 功能阶段 | `v0.2.4` | 当前开发文档和功能验收阶段 |
+| `pyproject.toml` 包版本 | `0.1.0` | Python package version 尚未同步到功能阶段 |
+| `config.yaml.example` 默认 `service.version` | `v0.1.0` | 配置示例中的服务版本字段 |
+| `src/customer_service/__init__.py` `SERVICE_VERSION` | `v0.2.2` | 运行时健康检查等接口使用的版本常量 |
 
-1. 内置管理配置页
-2. 管理配置读写 API
-3. Chat 测试台
-4. 运行态指标和 worker 心跳
-5. 宿主站可选接管管理界面
-6. 配置保存与 secret 边界收紧
+这不是完整 SaaS 平台，也不是已经接好 LangGraph、RQ、LlamaIndex、Haystack 的生产系统。当前项目适合学习 Python/FastAPI/LangChain/Redis 服务化设计，也适合作为独立站智能客服模块的后端原型。
 
-## 运行模式
+## 你可以用它做什么
 
-项目当前支持以下运行模式，具体由 `config.yaml` 中的 `admin_ui.mode` 和 `concurrency.mode` 决定：
-
-| 模式 | 行为 | 适用场景 |
-|------|------|----------|
-| `standalone_admin` | 启用 `/admin` 和 `/v1/admin/config` | 本机学习、独立部署 |
-| `headless_admin_api` | 禁用 `/admin`，保留受保护的配置 API | 宿主站自己做后台页面 |
-| `host_managed` | 禁用 `/admin`，配置写入只读或禁用 | 宿主站配置中心统一管理 |
-| `disabled` | 关闭管理页面和管理 API | 最小攻击面模式 |
-
-`concurrency.mode` 目前常用两个值：
-
-| 模式 | 行为 |
-|------|------|
-| `disabled` | 不启用 Redis 队列，适合最小本地调试 |
-| `redis_queue` | 启用 Redis 队列、限流和 worker |
-
-## 运行入口
-
-推荐入口：
-
-- API：`python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload`
-- worker：`python -m src.customer_service.worker`
-
-兼容入口 `app.main:app` 只保留给历史过渡使用。后续开发、测试、文档和部署统一以 `src.customer_service.main:app` 为准。
-
-## 管理配置页与 Chat 测试台
-
-### `/admin`
-
-`/admin` 是内置的最小管理控制台，只在 `standalone_admin` 模式下启用。
-
-它的目标不是替代宿主站后台，而是提供：
-
-- 查看当前配置的脱敏视图
-- 修改结构化配置
-- 快速验证 Chat 行为
-- 在没有独立前端时完成基础运维操作
-
-### `/v1/admin/config`
-
-管理配置 API 采用独立的 Admin 认证边界，不复用普通 service token。
-
-- `GET /v1/admin/config`：返回脱敏后的配置视图
-- `PUT /v1/admin/config`：保存 `config.yaml`
-- 保存后会提示 `requires_restart: true`
-- 保存过程只记录审计动作，不记录 token、HMAC secret、LLM API key 或 Redis URL 明文
-
-### Chat 测试台
-
-管理页内置的 Chat 测试台会直接复用 `/v1/chat` 的主链路，可以测试：
-
-- 规则直答
-- fallback
-- queued
-- 任务轮询 `/v1/tasks/{task_id}`
-
-这部分的目的，是让配置修改、问答验证和队列消费都能在同一条链路上完成。
-
-## 可靠消费与运行指标
-
-当前项目已经把异步处理拆成了“API 接入层”和“worker 消费层”：
-
-```text
-Client
-  -> /v1/chat
-  -> require_auth
-  -> tenant 校验
-  -> RuleRouter
-     -> 命中规则：直接返回
-     -> 需要 LLM：RedisTaskQueue.enqueue()
-        -> 返回 queued + task_id
-
-Worker
-  -> dequeue
-  -> 检查 cancelled
-  -> acquire LLM token
-  -> 调用 CustomerAgent / LLM
-  -> save_result
-  -> ack / retry / dead letter
-```
-
-`/v1/metrics/concurrency` 目前可以查看：
-
-- `queue_length`
-- `global_llm_in_use`
-- `tenant_llm_in_use`
-- `worker_heartbeat`
-- `runtime_metrics`
-
-其中 `runtime_metrics` 包含：
-
-- `failed_total`
-- `timeout_total`
-- `retry_total`
-- `degraded_total`
-- `rejected_total`
-- `rate_limited_total`
-- `dead_letter_total`
-
-如果 Redis 不可用，且请求需要慢处理，系统会走降级逻辑，返回 fallback，而不是在 API 层同步阻塞。
-
-## 宿主站接入模式
-
-CustomerService 不是强制要求宿主站使用本项目自带的控制界面。`admin_ui.mode` 提供了明确的边界：
-
-- 想直接用本项目页面：选 `standalone_admin`
-- 想让宿主站自己做后台：选 `headless_admin_api`
-- 想让宿主站配置中心接管：选 `host_managed`
-- 想关掉管理面：选 `disabled`
-
-因此，宿主站接入时可以选择：
-
-1. 使用本项目控制界面
-2. 使用宿主站本身的配置控制界面
-3. 只保留管理 API，由宿主站前端调用
+- 提供 `POST /v1/chat` 智能客服接口。
+- 用 Redis queue + worker 处理需要 LLM 的慢任务。
+- 用规则回复和模板回复减少 token 消耗。
+- 读取服务自身知识库，并预留宿主站知识库接入边界。
+- 通过 `/admin` 管理配置页做基础配置和 Chat 测试。
+- 通过 `admin_ui.mode` 选择使用本项目管理页，或由宿主站接管配置界面。
+- 使用请求级限流、HMAC 防重放、tenant 绑定和配置写锁增强安全边界。
+- 暴露 `/v1/metrics/concurrency` 业务诊断指标。
+- 可选暴露 Prometheus `/metrics` 文本指标。
+- 使用 trace context 和 LLM tracing 脱敏 hook 做可观测性预留。
+- 通过 `learning-code/` 和 `doc/documents/learning-notes/` 学习项目实现路径。
 
 ## 快速开始
 
 ### 前置条件
 
 - Python 3.11+
-- 建议本机可用 Redis
 - Windows PowerShell 或等效终端
+- 可选：本机 Redis，用于 `concurrency.mode: redis_queue`
 
 ### 安装依赖
 
 ```powershell
 pip install -e .
-```
-
-如需开发依赖：
-
-```powershell
 pip install -e .[dev]
 ```
 
-### 初始化配置
-
-优先复制配置示例文件：
+### 准备配置
 
 ```powershell
 copy config.yaml.example config.yaml
-```
-
-如你使用本机环境变量管理，也可以按需复制 `.env.example`：
-
-```powershell
 copy .env.example .env
 ```
 
-常用环境变量如下：
+常用环境变量：
 
 ```env
+CUSTOMER_SERVICE_CONFIG_FILE=config.yaml
 CUSTOMER_SERVICE_API_TOKEN=change-me-service-token
 CUSTOMER_SERVICE_HMAC_SECRET=change-me-hmac-secret
 CUSTOMER_SERVICE_ADMIN_TOKEN=change-me-admin-token
@@ -203,74 +71,139 @@ CUSTOMER_SERVICE_REDIS_URL=redis://127.0.0.1:6379/0
 CUSTOMER_SERVICE_LLM_API_KEY=sk-your-api-key
 ```
 
-注意：
+真实 token、HMAC secret、LLM API key 和 Redis URL 应放在 `.env` 或系统环境变量中，不要写入 `config.yaml` 明文。
 
-- `CUSTOMER_SERVICE_API_TOKEN` 是普通服务认证
-- `CUSTOMER_SERVICE_ADMIN_TOKEN` 是管理认证
-- 两者不要混用
+### 本机 Python（开发推荐）
 
-### 本机 Python 开发推荐流程
+#### 启动 API
 
-1. 检查 Redis：
+当前推荐开发入口：
+
+```powershell
+python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload
+```
+
+注意：当前模块级 `src.customer_service.main:app` 使用默认 disabled 配置创建，默认 token 为：
+
+- service token：`local-dev-token`
+- admin token：`local-dev-admin-token`
+
+它不会因为设置 `CUSTOMER_SERVICE_CONFIG_FILE=config.yaml` 自动加载完整配置。需要使用自定义配置时，应通过 `create_app(config=load_config(...))` 的 app factory 路径接入，或后续补齐配置加载入口。
+
+#### 启动 worker
+
+```powershell
+python -m src.customer_service.worker
+```
+
+worker 会读取配置和 Redis 环境变量。使用 Redis queue 模式前，请确保 Redis 可用。
+
+本机辅助脚本位于 `scripts/dev/`：
 
 ```powershell
 .\scripts\dev\check_redis.ps1
-```
-
-2. 启动 API：
-
-```powershell
 .\scripts\dev\start_api.ps1
-```
-
-3. 启动 worker：
-
-```powershell
 .\scripts\dev\start_worker.ps1
-```
-
-4. 一键启动：
-
-```powershell
 .\scripts\dev\start_local_dev.ps1
 ```
 
-5. 冒烟测试：
+#### 发送第一条请求
 
 ```powershell
-.\scripts\dev\smoke_chat.ps1
+$headers = @{ Authorization = "Bearer local-dev-token" }
+$body = @{
+  tenant_id = "tenant-a"
+  message = "你好"
+  context = @{}
+  locale = "zh-CN"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "http://127.0.0.1:8001/v1/chat" `
+  -Headers $headers `
+  -Body $body `
+  -ContentType "application/json"
 ```
 
-## Docker 用法
+#### 打开管理页
 
-Docker 现在是可选的集成验收和部署演练方式，不是本机开发必需条件。
+`/admin` 只在 `admin_ui.mode: standalone_admin` 且对应 app 配置已加载时启用。当前默认模块级 app 不会自动读取 `config.yaml`，因此如果你直接使用上面的 uvicorn 命令，管理页不一定按配置启用。
 
-### Docker Compose
+启用后访问：
 
-```bash
-docker compose -f docker-compose.example.yml up --build
+```text
+http://127.0.0.1:8001/admin
 ```
 
-### Docker build
+管理 API 使用独立 Admin token，不复用普通 service token。
 
-```bash
-docker build -t customer-service-agent:v0.2.3 .
+## 运行模式
+
+### 并发模式
+
+| `concurrency.mode` | 行为 |
+|--------------------|------|
+| `disabled` | 不启用 Redis 队列，适合最小本地调试 |
+| `redis_queue` | 启用 Redis queue、worker、任务状态、LLM 并发令牌 |
+
+### 管理界面模式
+
+| `admin_ui.mode` | 行为 | 适用场景 |
+|-----------------|------|----------|
+| `standalone_admin` | 启用 `/admin` 和 `/v1/admin/config` | 本机学习、独立部署 |
+| `headless_admin_api` | 禁用 `/admin`，保留配置 API | 宿主站自己做后台页面 |
+| `host_managed` | 禁用 `/admin`，配置 API 只读 | 宿主站配置中心接管 |
+| `disabled` | 关闭管理页面和管理 API | 最小攻击面 |
+
+CustomerService 不强制宿主站使用本项目控制界面。宿主站可以直接使用 `/admin`，也可以自己实现后台页面并调用 `/v1/admin/config`，或者完全接管配置。
+
+## 核心链路
+
+### Chat 请求生命周期
+
+```text
+Client
+  -> POST /v1/chat
+  -> require_auth
+  -> tenant 校验
+  -> RuleRouter
+     -> 命中规则：直接返回
+     -> 需要 LLM：进入 RedisTaskQueue 或 fallback
+
+Worker
+  -> dequeue
+  -> 检查 cancelled
+  -> acquire LLM token
+  -> CustomerAgent.chat()
+  -> save_result
+  -> ack / retry / dead letter
 ```
 
-执行这些命令前，需要 Docker daemon 可用。
+### CustomerAgent pipeline
+
+`CustomerAgent` 当前主链路是显式 Python pipeline：
+
+```text
+rule -> template -> knowledge -> llm -> fallback
+```
+
+规则、模板和知识库命中时会优先短路，减少 LLM token 消耗。只有前面都未命中时才进入 LLM 分支。
+
+### Redis queue 与 worker
+
+Redis queue 当前支持：
+
+- Lua 原子入队。
+- 幂等键 SHA-256 hash 化。
+- processing queue。
+- ack。
+- retry。
+- dead letter queue。
+- processing 恢复。
+- 全局和租户级 LLM 并发令牌。
 
 ## API 概览
-
-### 公开 API
-
-这些接口默认需要 Bearer Token 或 HMAC 认证。
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| `POST` | `/v1/chat` | 发起客服对话 |
-| `GET` | `/v1/tasks/{task_id}` | 查询异步任务状态 |
-| `POST` | `/v1/tasks/{task_id}/cancel` | 取消任务 |
-| `GET` | `/v1/metrics/concurrency` | 查看队列与并发指标 |
 
 ### 系统端点
 
@@ -278,37 +211,123 @@ docker build -t customer-service-agent:v0.2.3 .
 |------|------|------|
 | `GET` | `/health` | 兼容型健康检查 |
 | `GET` | `/live` | 进程存活检查 |
-| `GET` | `/ready` | 依赖就绪检查 |
+| `GET` | `/ready` | 依赖就绪检查，Redis queue 模式下包含 worker 心跳 |
 
-### 管理 API
+### Chat 与任务端点
+
+这些接口默认需要 Bearer Token 或 HMAC 认证。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `POST` | `/v1/chat` | 发起客服对话 |
+| `GET` | `/v1/tasks/{task_id}` | 查询异步任务状态 |
+| `POST` | `/v1/tasks/{task_id}/cancel` | 取消未完成任务 |
+| `GET` | `/v1/metrics/concurrency` | 查看队列、LLM 并发、worker 心跳和运行计数 |
+
+### 管理端点
+
+管理端点需要独立 Admin token。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/admin` | 内置管理配置页，仅 `standalone_admin` 模式启用 |
+| `GET` | `/admin/static/admin.js` | 内置管理页脚本 |
 | `GET` | `/v1/admin/config` | 读取脱敏配置 |
-| `PUT` | `/v1/admin/config` | 保存 `config.yaml`，保存后需要重启 API / worker |
+| `PUT` | `/v1/admin/config` | 保存 `config.yaml`，返回 `requires_restart: true` |
 
-仓库里还保留了历史管理路由模块：
+配置保存使用 `config.yaml.lock` 文件锁、备份文件和原子替换。保存后不会热生效，需要重启 API 和 worker。
 
-- `src/customer_service/api/admin_knowledge.py`
-- `src/customer_service/api/admin_templates.py`
+### 指标端点
 
-但默认 `create_app()` 还没有把这些知识库和模板管理路由作为开箱即用主链路挂载，因此 README 不把它们写成当前默认运行能力。
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/v1/metrics/concurrency` | 业务诊断 JSON，需要认证 |
+| `GET` | `/metrics` | Prometheus 文本指标，仅 `observability.prometheus_enabled: true` 时挂载 |
+
+不要把这两个接口混用：`/v1/metrics/concurrency` 面向业务诊断，`/metrics` 面向 Prometheus 抓取。
 
 ## 配置说明
 
 `config.yaml.example` 当前包含这些关键区块：
 
-- `service`：服务名、版本、监听地址和端口
-- `llm`：模型 provider、model、timeout、retries
-- `knowledge`：本地知识库、宿主站知识库开关
-- `templates`：模板默认语言等
-- `security`：认证环境变量、字段 allowlist / denylist
-- `admin_ui`：内置管理页和宿主站接入模式
-- `redis`：Redis URL 与超时配置
-- `concurrency`：队列上限、LLM 并发、TTL、出队阻塞时间
+| 区块 | 说明 |
+|------|------|
+| `service` | 服务名、版本、监听地址和端口 |
+| `llm` | 模型 provider、model、base_url、timeout、retries |
+| `knowledge` | 本地知识库和宿主站知识库开关 |
+| `templates` | 模板默认语言和精确回复开关 |
+| `security` | 认证环境变量、字段 allowlist / denylist |
+| `admin_ui` | 内置管理页和宿主站接入模式 |
+| `redis` | Redis URL 环境变量名和超时配置 |
+| `concurrency` | 队列上限、LLM 并发、TTL、出队阻塞时间 |
+| `rate_limit` | 请求级限流开关、窗口和路径前缀 |
+| `observability` | Prometheus、trace、Langfuse hook 开关 |
 
-配置写入时，项目只允许写入固定的 `config.yaml`，不会把真实 secret 写回配置文件明文。
+必须保持准确的关键配置项：
+
+- `admin_ui.mode`
+- `admin_ui.enabled`
+- `admin_ui.admin_token_env`
+- `concurrency.mode`
+- `redis.url_env`
+- `rate_limit.enabled`
+- `rate_limit.max_requests`
+- `rate_limit.window_seconds`
+- `rate_limit.protected_path_prefixes`
+- `observability.prometheus_enabled`
+- `observability.trace_enabled`
+- `observability.langfuse_enabled`
+- `security.bearer_token_env`
+- `security.hmac_secret_env`
+
+## 可观测性与安全边界
+
+当前已实现：
+
+- Bearer token 认证。
+- HMAC 签名认证。
+- HMAC 300 秒时间窗。
+- 进程内 HMAC 防重放缓存。
+- `X-Tenant-Id` tenant 绑定。
+- 请求级限流 middleware。
+- Prometheus `/metrics` 可选端点。
+- trace context middleware，返回 `X-Trace-Id` 和 `traceparent`。
+- LLM tracing 脱敏 hook。
+- 管理配置保存审计日志。
+- 配置 hash 审计字段。
+
+当前未实现完整 OpenTelemetry exporter、collector、Grafana 或云原生监控平台。
+
+## 未来预留边界
+
+### LangGraph
+
+当前没有把 `CustomerAgent` 改写成 LangGraph，也没有引入 `langgraph` 运行时依赖。
+
+v0.2.4 只预留：
+
+- `AgentContext`
+- `AgentStepResult`
+- `ToolInvocation`
+- `HumanApprovalRequest`
+- `StateRecoveryPoint`
+
+当客服从“问答型”升级到“售前 / 售后业务流程自动化”时，再评估引入 LangGraph，例如退款审批、订单修改、库存确认、CRM/ERP 工具链和 human-in-the-loop。
+
+### RQ
+
+当前默认队列仍是现有 `InMemoryTaskQueue` / `RedisTaskQueue`。v0.2.4 只新增 `TaskQueuePort` 和 `RQTaskQueueAdapterPlaceholder`，不启用 RQ。
+
+### RAG adapter
+
+当前没有引入 LlamaIndex 或 Haystack。v0.2.4 只定义：
+
+- `RetrievalQuery`
+- `RetrievalResult`
+- `RetrievalAdapter`
+- `LocalKnowledgeRetrievalAdapter`
+
+后续可以把本地知识库、宿主站知识库、向量检索或混合检索接到同一 adapter 边界。
 
 ## 项目结构
 
@@ -316,85 +335,95 @@ docker build -t customer-service-agent:v0.2.3 .
 CustomerService/
 ├── app/                            # uvicorn 兼容入口
 ├── src/customer_service/           # 运行版源码
-│   ├── adapters/                   # 宿主站知识库适配器（SoloSales 等）
-│   ├── admin/                      # 管理配置读取与保存服务
+│   ├── adapters/                   # 宿主站知识库适配器
+│   ├── admin/                      # 管理配置读取与保存
 │   ├── api/                        # chat / tasks / metrics / admin routers
-│   ├── concurrency/                # Redis 队列、限流、降级、worker
+│   ├── concurrency/                # Redis 队列、限流、worker、队列 port
 │   ├── core/                       # 配置与错误定义
-│   ├── knowledge/                  # 本地知识库
+│   ├── knowledge/                  # 本地知识库与 retrieval adapter
 │   ├── llm/                        # 模型工厂与 Fake LLM
+│   ├── observability/              # Prometheus 和 trace context
 │   ├── rules/                      # 低 token 规则引擎
 │   ├── schemas/                    # Pydantic 数据模型
-│   ├── security/                   # 认证、上下文、幂等键、脱敏
-│   ├── service/                    # CustomerAgent 编排
+│   ├── security/                   # 认证、HMAC、限流、脱敏
+│   ├── service/                    # CustomerAgent、LLM tracing、graph contracts
 │   ├── templates/                  # 回复模板
-│   ├── main.py                     # 推荐 FastAPI 入口
-│   └── worker.py                   # 推荐 worker 入口
-├── learning-code/                  # 学习镜像代码
+│   ├── main.py                     # FastAPI app factory 与模块级 app
+│   └── worker.py                   # worker 入口
+├── learning-code/                  # 学习镜像代码，不参与生产构建
 ├── scripts/dev/                    # 本机开发脚本
 ├── tests/                          # pytest 测试
 ├── doc/                            # plans / specs / documents / learning-notes
 ├── config.yaml.example             # 配置示例
 ├── docker-compose.example.yml      # Docker Compose 示例
 ├── Dockerfile                      # 容器镜像构建文件
-└── pyproject.toml                  # 依赖与测试配置
+└── pyproject.toml                  # Python 依赖与测试配置
 ```
 
-### 关于 `learning-code/`
+## learning-code 与 learning-notes
 
-`learning-code/` 不是运行版源码，不参与生产构建。
+运行版代码位于 `src/customer_service/`。
 
-它的用途是：
+学习镜像代码位于 `learning-code/customer_service/`，它和 `src/` 保持同路径、同函数、同行为，但加入更详细的中文注释。`learning-code/` 不参与测试、打包和部署。
 
-- 和 `src/` 保持同路径、同函数、同行为
-- 为每个模块、类、函数补充详细中文讲解
-- 作为学习 FastAPI、LangChain、Redis 队列和调试方法的镜像代码
+学习文档入口：
 
-真正用于测试、打包和部署的只有 `src/`。
+- `doc/documents/learning-notes/README.md`
 
-## 学习路径
-
-如果你的目标不仅是使用项目，而是借这个项目学习 Python、FastAPI、Redis 队列、测试和服务化设计，建议按这个顺序阅读：
-
-1. `README.md`
-2. `doc/documents/learning-notes/README.md`
-3. `doc/documents/learning-notes/phase-01` 到 `phase-25`
-4. `src/customer_service/main.py`、`src/customer_service/api/chat.py`、`src/customer_service/concurrency/queue.py`、`src/customer_service/concurrency/worker.py`
-5. `tests/` 中对应模块测试
-6. `learning-code/` 中的镜像代码
+当前学习记录已推进到 Phase 36，覆盖 Redis 原子限流、HMAC 防重放、请求限流、Prometheus、trace、LLM tracing、Agent pipeline、配置写锁、RQ 预留、LangGraph 预留和 RAG adapter 预留。
 
 ## 文档目录
 
 - `doc/plans/`：开发计划文档
 - `doc/specs/customer-service-agent/`：版本化 spec / tasks / checklist
-- `doc/documents/`：项目说明、审计文档与评审文档
-- `doc/documents/learning-notes/`：按阶段编写的学习记录
+- `doc/documents/`：项目介绍、评审、审计和学习文档
+- `doc/documents/learning-notes/`：按阶段维护的学习记录
 
-## 测试
+## 测试与检查
 
 运行全部测试：
 
-```bash
+```powershell
 python -m pytest -q
 ```
 
-只跑 Redis 集成测试：
+只跑外部服务集成测试：
 
-```bash
+```powershell
 python -m pytest -q -m integration
 ```
 
 静态检查：
 
-```bash
-python -m ruff check src tests scripts
+```powershell
+python -m ruff check src tests
 ```
 
-查看当前测试规模：
+检查格式问题：
 
-```bash
-python -m pytest --collect-only -q
+```powershell
+git diff --check
 ```
+
+当前 v0.2.4 收口验证结果：
+
+```text
+186 passed, 1 skipped
+```
+
+## Docker 用法
+
+Docker 是可选的集成验收和部署演练方式，不是本机开发必需条件。
+
+```powershell
+docker compose -f docker-compose.example.yml up --build
+```
+
+```powershell
+docker build -t customer-service-agent:v0.2.4 .
+```
+
+执行这些命令前，需要 Docker daemon 可用。
 
 ## 许可证
 

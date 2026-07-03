@@ -6,6 +6,7 @@
 1. 新增配置脱敏读取服务。
 2. 新增结构化配置校验、备份和原子写入服务。
 3. 禁止 service token、HMAC secret、LLM API key 等真实 secret 写入 config.yaml。
+4. v0.2.4: 新增 config.yaml.lock 文件锁，避免并发保存互相覆盖。
 
 【学习说明】
 这个模块是管理配置页最重要的安全边界：
@@ -31,6 +32,8 @@ from src.customer_service.core.config import (
     ConcurrencyConfig,
     KnowledgeConfig,
     LLMConfig,
+    ObservabilityConfig,
+    RateLimitConfig,
     RedisConfig,
     SecurityConfig,
     ServiceConfig,
@@ -64,6 +67,16 @@ class ConfigSaveError(ValueError):
     def __init__(self, message: str, details: list[dict[str, Any]] | None = None) -> None:
         super().__init__(message)
         self.details = details
+
+
+class ConfigLockError(ConfigSaveError):
+    """
+    配置文件正在被其他保存操作占用。
+
+    学习说明：
+    管理配置页可能被多个浏览器窗口同时打开。如果两个保存请求同时写 config.yaml，
+    后写入的请求可能覆盖先写入的内容。这里用 lock 文件做本地互斥保护。
+    """
 
 
 def build_config_view(
@@ -117,6 +130,56 @@ def save_config(config: AppConfig, payload: Mapping[str, Any]) -> dict[str, Any]
         config_write_root=config.config_write_root,
     )
     serialized = _dump_yaml(editable)
+    _write_config_with_lock(target=target, serialized=serialized)
+
+    # config hash 用于审计：记录“保存的是哪一版配置”，但不记录配置正文。
+    config_hash = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return {
+        "success": True,
+        "source": str(target),
+        "config_sha256": config_hash,
+        "requires_restart": True,
+        "admin_ui": editable["admin_ui"],
+    }
+
+
+def _write_config_with_lock(*, target: Path, serialized: str) -> None:
+    """
+    使用 lock 文件保护 config.yaml 写入。
+
+    学习说明：
+    os.O_CREAT | os.O_EXCL 可以保证 lock 文件创建是原子的：
+    - 创建成功：当前请求获得写锁；
+    - 文件已存在：说明另一个保存操作正在进行，当前请求直接失败。
+
+    最后无论写入成功还是失败，都要删除 lock 文件，避免永久锁死。
+    """
+    lock_path = target.with_name(f"{target.name}.lock")
+    try:
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError as exc:
+        raise ConfigLockError("config file is locked by another save operation") from exc
+
+    try:
+        os.write(lock_fd, str(os.getpid()).encode("utf-8"))
+    finally:
+        os.close(lock_fd)
+
+    try:
+        backup_path = target.with_name(f"{target.name}.bak")
+        if target.exists():
+            backup_path.write_text(target.read_text(encoding="utf-8-sig"), encoding="utf-8")
+
+        temp_path = target.with_name(f"{target.name}.tmp")
+        try:
+            temp_path.write_text(serialized, encoding="utf-8")
+            os.replace(temp_path, target)
+        finally:
+            if temp_path.exists():
+                temp_path.unlink()
+    finally:
+        if lock_path.exists():
+            lock_path.unlink()
 
     backup_path = target.with_name(f"{target.name}.bak")
     if target.exists():
@@ -150,6 +213,8 @@ def _editable_config(config: AppConfig) -> dict[str, Any]:
         "admin_ui": config.admin_ui.model_dump(mode="json"),
         "redis": _redis_config_for_file(config.redis),
         "concurrency": config.concurrency.model_dump(mode="json"),
+        "rate_limit": config.rate_limit.model_dump(mode="json"),
+        "observability": config.observability.model_dump(mode="json"),
     }
 
 
@@ -165,6 +230,8 @@ def _validate_editable_config(raw_config: Mapping[str, Any]) -> dict[str, Any]:
         "admin_ui": AdminUIConfig,
         "redis": RedisConfig,
         "concurrency": ConcurrencyConfig,
+        "rate_limit": RateLimitConfig,
+        "observability": ObservabilityConfig,
     }
     for section, model in section_models.items():
         try:
@@ -190,6 +257,8 @@ def _validate_editable_config(raw_config: Mapping[str, Any]) -> dict[str, Any]:
         "admin_ui": validated["admin_ui"].model_dump(mode="json"),
         "redis": _redis_config_for_file(validated["redis"]),
         "concurrency": validated["concurrency"].model_dump(mode="json"),
+        "rate_limit": validated["rate_limit"].model_dump(mode="json"),
+        "observability": validated["observability"].model_dump(mode="json"),
     }
 
 

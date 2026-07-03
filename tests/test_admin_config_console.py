@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from src.customer_service.core.config import load_config
+from src.customer_service.core.config import RateLimitConfig, load_config
 from src.customer_service.main import create_app
 
 ADMIN_HEADERS = {"Authorization": "Bearer admin-token"}
@@ -73,6 +73,20 @@ concurrency:
   result_ttl_seconds: 3600
   enqueue_timeout_ms: 100
   dequeue_block_seconds: 2
+rate_limit:
+  enabled: false
+  max_requests: 60
+  window_seconds: 60
+  protected_path_prefixes:
+    - /v1/chat
+    - /v1/admin/
+    - /v1/tasks/
+observability:
+  prometheus_enabled: false
+  trace_enabled: false
+  langfuse_enabled: false
+  langfuse_public_key_env: LANGFUSE_PUBLIC_KEY
+  langfuse_secret_key_env: LANGFUSE_SECRET_KEY
 """.strip()
         + "\n",
         encoding="utf-8",
@@ -259,6 +273,27 @@ def test_admin_config_api_requires_admin_token(tmp_path: Path) -> None:
     assert client.get("/v1/admin/config", headers=SERVICE_HEADERS).status_code == 403
 
 
+def test_admin_config_api_can_be_rate_limited(tmp_path: Path) -> None:
+    """v0.2.4: 请求级限流启用后，应保护 /v1/admin/*。"""
+    config = _load_test_config(_write_config(tmp_path, "standalone_admin")).model_copy(
+        update={
+            "rate_limit": RateLimitConfig(
+                enabled=True,
+                max_requests=1,
+                window_seconds=60,
+                protected_path_prefixes=["/v1/admin/"],
+            )
+        }
+    )
+    client = TestClient(create_app(config=config))
+
+    assert client.get("/v1/admin/config", headers=ADMIN_HEADERS).status_code == 200
+    limited = client.get("/v1/admin/config", headers=ADMIN_HEADERS)
+
+    assert limited.status_code == 429
+    assert limited.json()["detail"] == "Too many requests"
+
+
 def test_admin_config_api_redacts_secret_values(tmp_path: Path) -> None:
     """配置读取 API 只能返回 secret 状态，不能返回真实 secret 值。"""
     config = _load_test_config(_write_config(tmp_path, "standalone_admin"))
@@ -274,6 +309,26 @@ def test_admin_config_api_redacts_secret_values(tmp_path: Path) -> None:
     assert "hmac-secret" not in raw_text
 
 
+def test_admin_config_api_exposes_v024_rate_limit_and_observability_sections(
+    tmp_path: Path,
+) -> None:
+    """v0.2.4: 管理配置 API 应暴露限流和可观测性配置 section。"""
+    config = _load_test_config(_write_config(tmp_path, "standalone_admin"))
+    client = TestClient(create_app(config=config))
+
+    payload = client.get("/v1/admin/config", headers=ADMIN_HEADERS).json()
+
+    assert payload["config"]["rate_limit"]["enabled"] is False
+    assert payload["config"]["rate_limit"]["protected_path_prefixes"] == [
+        "/v1/chat",
+        "/v1/admin/",
+        "/v1/tasks/",
+    ]
+    assert payload["config"]["observability"]["prometheus_enabled"] is False
+    assert payload["config"]["observability"]["trace_enabled"] is False
+    assert payload["config"]["observability"]["langfuse_enabled"] is False
+
+
 def test_admin_config_api_writes_sanitized_audit_logs(tmp_path: Path, caplog) -> None:
     """Admin 配置 API 应写审计日志，但不能记录 token 或 secret 明文。"""
     config_file = _write_config(tmp_path, "standalone_admin")
@@ -281,10 +336,15 @@ def test_admin_config_api_writes_sanitized_audit_logs(tmp_path: Path, caplog) ->
     client = TestClient(create_app(config=config))
     caplog.set_level(logging.INFO, logger="customer_service.admin.audit")
 
-    client.get("/v1/admin/config", headers=ADMIN_HEADERS)
+    audit_headers = {
+        **ADMIN_HEADERS,
+        "X-Request-Id": "req-admin-1",
+        "X-Tenant-Id": "tenant-admin",
+    }
+    client.get("/v1/admin/config", headers=audit_headers)
     client.put(
         "/v1/admin/config",
-        headers=ADMIN_HEADERS,
+        headers=audit_headers,
         json={
             "config": {
                 **config.model_dump(
@@ -306,6 +366,10 @@ def test_admin_config_api_writes_sanitized_audit_logs(tmp_path: Path, caplog) ->
     assert "action=admin_config.update" in messages
     assert "result=success" in messages
     assert "mode=standalone_admin" in messages
+    assert "request_id=req-admin-1" in messages
+    assert "tenant_id=tenant-admin" in messages
+    assert "task_id=-" in messages
+    assert "config_sha256=" in messages
     assert "admin-token" not in messages
     assert "service-token" not in messages
     assert "hmac-secret" not in messages
@@ -406,6 +470,25 @@ def test_admin_config_api_rejects_secret_plaintext_fields(tmp_path: Path) -> Non
 
     assert response.status_code == 400
     assert "secret" in response.json()["detail"].lower()
+    assert config_file.read_text(encoding="utf-8") == original_text
+
+
+def test_admin_config_api_rejects_save_when_config_lock_exists(tmp_path: Path) -> None:
+    """v0.2.4: 配置保存应使用文件锁，已有锁时拒绝并保留原文件。"""
+    config_file = _write_config(tmp_path, "standalone_admin")
+    original_text = config_file.read_text(encoding="utf-8")
+    (tmp_path / "config.yaml.lock").write_text("locked", encoding="utf-8")
+    config = _load_test_config(config_file)
+    client = TestClient(create_app(config=config))
+
+    response = client.put(
+        "/v1/admin/config",
+        headers=ADMIN_HEADERS,
+        json={"config": {"service": {"port": 8013}}},
+    )
+
+    assert response.status_code == 423
+    assert "locked" in response.json()["detail"].lower()
     assert config_file.read_text(encoding="utf-8") == original_text
 
 

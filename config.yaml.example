@@ -61,3 +61,19 @@ concurrency:
   result_ttl_seconds: 3600
   enqueue_timeout_ms: 100
   dequeue_block_seconds: 2
+
+rate_limit:
+  enabled: false
+  max_requests: 60
+  window_seconds: 60
+  protected_path_prefixes:
+    - /v1/chat
+    - /v1/admin/
+    - /v1/tasks/
+
+observability:
+  prometheus_enabled: false
+  trace_enabled: false
+  langfuse_enabled: false
+  langfuse_public_key_env: LANGFUSE_PUBLIC_KEY
+  langfuse_secret_key_env: LANGFUSE_SECRET_KEY

@@ -31,8 +31,19 @@
 23. `phase-23-redis-key-and-state-machine.md`：**文档整改新增** — Redis key 语义、任务状态机、幂等和并发令牌。
 24. `phase-24-test-map.md`：**文档整改新增** — 测试地图、单测 / 集成 / 验收的区别。
 25. `phase-25-admin-config-and-chat-console.md`：**v0.2.3 新增** — 管理配置页、Admin 认证、宿主站接入模式、配置保存和问答测试台。
-26. `learning-note-template.md`：**文档整改新增** — 阶段学习记录统一模板。
-27. `naming-and-terms.md`：**文档整改新增** — 术语与命名约定，统一宿主站、tenant、worker、LLM、Redis 的写法。
+26. `phase-26-framework-hardening-redis-atomic-limiter.md`：**v0.2.4 新增** — Redis LLM 原子限流、processing 恢复、Lua 脚本、TDD 红绿验证。
+27. `phase-27-hmac-anti-replay-and-tenant-binding.md`：**v0.2.4 新增** — HMAC 时间窗、防重放、tenant 绑定增强。
+28. `phase-28-request-rate-limit.md`：**v0.2.4 新增** — 请求级限流、HTTP 429、与 LLM 并发限流的区别。
+29. `phase-29-prometheus-metrics.md`：**v0.2.4 新增** — Prometheus `/metrics`、HTTP 指标、与业务诊断 metrics 的区别。
+30. `phase-30-trace-context.md`：**v0.2.4 新增** — Trace 上下文、traceparent、OpenTelemetry 后续接入边界。
+31. `phase-31-llm-tracing-langfuse-boundary.md`：**v0.2.4 新增** — LLM tracing、Langfuse 预留接口、脱敏写入边界。
+32. `phase-32-agent-pipeline-langgraph-boundary.md`：**v0.2.4 新增** — Agent 显式 pipeline、step 边界、未来 LangGraph 节点映射。
+33. `phase-33-config-lock-and-audit.md`：**v0.2.4 新增** — 配置写锁、原子写、审计字段和 config hash。
+34. `phase-34-queue-port-rq-placeholder.md`：**v0.2.4 新增** — 队列 port、RQ adapter 预留、默认 Redis queue 边界。
+35. `phase-35-langgraph-future-contracts.md`：**v0.2.4 新增** — LangGraph 未来接口、工具调用、人工审批和状态恢复边界。
+36. `phase-36-rag-retrieval-adapter.md`：**v0.2.4 新增** — RAG retrieval adapter、统一检索结果、LlamaIndex/Haystack 预留。
+37. `learning-note-template.md`：**文档整改新增** — 阶段学习记录统一模板。
+38. `naming-and-terms.md`：**文档整改新增** — 术语与命名约定，统一宿主站、tenant、worker、LLM、Redis 的写法。
 
 > 说明：当前索引中还没有单独的 `phase-13` 文档，这是本轮文档整改的待补项之一。阅读时可以先按 `phase-12 -> phase-14` 继续，不影响理解主线演进。
 
