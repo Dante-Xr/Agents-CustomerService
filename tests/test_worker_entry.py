@@ -98,6 +98,71 @@ def test_run_worker_loop_sleeps_only_when_idle() -> None:
     assert sleep_calls == [0.5]
 
 
+def test_worker_loop_survives_transient_recovery_error() -> None:
+    """恢复时 Redis 短暂故障不应终止 Worker 循环。"""
+    class Queue:
+        lease_seconds = 1
+
+        def __init__(self):
+            self.calls = 0
+
+        def recover_processing_tasks(self):
+            self.calls += 1
+            if self.calls == 1:
+                raise ConnectionError("temporary")
+
+    worker = FakeLoopWorker([WorkerRunResult.IDLE])
+    worker.queue = Queue()
+    run_worker_loop(worker=worker, stop_after=2, sleep=lambda _: None)
+    assert worker.calls == 1
+
+
+def test_worker_cleanup_failure_does_not_stop_consumption_or_leak(caplog) -> None:
+    """Worker 清理失败后继续消费，按间隔重试且不记录连接凭据。"""
+    worker = FakeLoopWorker([WorkerRunResult.PROCESSED] * 3)
+    clock_values = iter([100.0, 100.5, 101.0])
+    calls = []
+
+    def cleanup():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("private-db-credential")
+
+    run_worker_loop(
+        worker=worker, stop_after=3, sleep=lambda _: None, cleanup_expired=cleanup,
+        cleanup_interval_seconds=1, clock=lambda: next(clock_values),
+    )
+    assert worker.calls == 3
+    assert len(calls) == 2
+    assert "private-db-credential" not in caplog.text
+
+
+def test_worker_main_enables_configured_postgres_cleanup(monkeypatch) -> None:
+    """实际 Worker 入口将 PostgreSQL 清理函数和间隔传给循环。"""
+    from types import SimpleNamespace
+
+    from pydantic import SecretStr
+
+    from src.customer_service import worker as worker_module
+    from src.customer_service.core.config import ContentStorageConfig
+
+    config = AppConfig(
+        service_token="test", hmac_secret="test",
+        content_storage=ContentStorageConfig(backend="postgres", cleanup_interval_seconds=7),
+        content_database_url=SecretStr("postgresql://localhost/test"),
+    )
+    calls = {}
+    monkeypatch.setattr(worker_module, "load_config", lambda: config)
+    monkeypatch.setattr(worker_module, "build_worker", lambda **_: object())
+    monkeypatch.setattr(
+        worker_module, "create_redis_client", lambda **_: SimpleNamespace(redis=None)
+    )
+    monkeypatch.setattr(worker_module, "run_worker_loop", lambda **kwargs: calls.update(kwargs))
+    worker_module.main()
+    assert callable(calls["cleanup_expired"])
+    assert calls["cleanup_interval_seconds"] == 7
+
+
 def test_run_worker_loop_writes_heartbeat_each_iteration() -> None:
     """worker loop 每轮都应写入心跳，便于 API /ready 判断消费者是否在线。"""
     worker = FakeLoopWorker([WorkerRunResult.PROCESSED, WorkerRunResult.IDLE])

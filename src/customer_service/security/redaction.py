@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from typing import Any
 
 _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]"),
@@ -36,3 +38,29 @@ def redact_sensitive_text(text: str) -> str:
     for pattern, placeholder in _REDACTION_PATTERNS:
         redacted = pattern.sub(placeholder, redacted)
     return redacted
+
+
+# 统一去掉大小写和分隔符，以覆盖 api_key、api-key、apiKey 等常见写法。
+_SENSITIVE_KEYS = frozenset(
+    {
+        "password", "passwd", "secret", "clientsecret", "token", "accesstoken",
+        "refreshtoken", "apikey", "authorization", "phone", "email", "paymentcard",
+    }
+)
+
+
+def redact_sensitive_data(value: Any) -> Any:
+    """递归遮罩结构化数据中的敏感字段与文本，包括列表内的嵌套对象。"""
+    if isinstance(value, Mapping):
+        output = {}
+        for key, item in value.items():
+            normalized = "".join(char for char in str(key).lower() if char.isalnum())
+            output[str(key)] = (
+                "[REDACTED]" if normalized in _SENSITIVE_KEYS else redact_sensitive_data(item)
+            )
+        return output
+    if isinstance(value, (list, tuple)):
+        return [redact_sensitive_data(item) for item in value]
+    if isinstance(value, str):
+        return redact_sensitive_text(value)
+    return value

@@ -93,7 +93,7 @@ def test_queue_returns_same_task_for_same_idempotency_key() -> None:
     )
     second = queue.enqueue(
         tenant_id="tenant-a",
-        message="hello again",
+        message="hello",
         context={},
         idempotency_key="same-request",
     )

@@ -1,0 +1,1549 @@
+{
+  "schema_version": 1,
+  "source_directories": [
+    "doc"
+  ],
+  "source_count": 92,
+  "aggregate_sha256": "459db42001ca339cb442a565e44f1e1759ea5e11cf790ffc1fdcd7260973843c",
+  "entries": [
+    {
+      "source": "doc/documents/CustomerService-v0.1.0-code-comment-standard.md",
+      "sha256": "31fbe5570688b194b3f75d0568a53cfd7bb1e2f09ddc56115712d1d1d36b0862",
+      "title": "CustomerService v0.1.0 代码注释规范",
+      "version": "v0.1.0",
+      "kind": "document",
+      "lines": 40,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0001-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0001-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.1.0-introduction.md",
+      "sha256": "15b7f8528a17fe202f48710ac153ebef07df5874d81d77c549cd9cded35f0bb5",
+      "title": "CustomerService-v0.1.0-introduction",
+      "version": "v0.1.0",
+      "kind": "document",
+      "lines": 253,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0002-customerservice-v0-1-0-introduction/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0002-customerservice-v0-1-0-introduction/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.1.0-project-structure.md",
+      "sha256": "abc83dbecf62d7a53010e249428805d3c87f95c234e588483bbb65f0615e03ba",
+      "title": "CustomerService v0.1.0 项目结构说明",
+      "version": "v0.1.0",
+      "kind": "document",
+      "lines": 74,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0003-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0003-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.1.0-release-acceptance.md",
+      "sha256": "1471f3ccfcea266b1eaed4b66819f84c9351b1852a9581a9127a463f47fef1e4",
+      "title": "CustomerService v0.1.0 发布验收说明",
+      "version": "v0.1.0",
+      "kind": "document",
+      "lines": 84,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0004-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0004-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.0-development-audit.md",
+      "sha256": "66a4a890b53345e1f3bd00749bbaab9eaf81ca48676f74ae77c77870c0c3c228",
+      "title": "CustomerService v0.2.0 开发审计导航页",
+      "version": "v0.2.0",
+      "kind": "document",
+      "lines": 76,
+      "checkboxes": {
+        "complete": 7,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.0/HIST-0005-customerservice-v0-2-0/spec.md",
+        "docs/changes/archive/v0.2.0/HIST-0005-customerservice-v0-2-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.1-local-dev-without-docker.md",
+      "sha256": "a3395f4c1295d36ddf136f40742cad44016c0238154d9f4fc7f03efff9a39cf6",
+      "title": "CustomerService v0.2.1 非 Docker 本机启动方案",
+      "version": "v0.2.1",
+      "kind": "document",
+      "lines": 127,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.1/HIST-0006-customerservice-v0-2-1-docker/spec.md",
+        "docs/changes/archive/v0.2.1/HIST-0006-customerservice-v0-2-1-docker/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.2-engineering-review.md",
+      "sha256": "49ee438254f9d6f4bce0fb6488bd67b4d0696c3b3837b39a31f84fa5f4ab2594",
+      "title": "CustomerService v0.2.2 工程评审导航页",
+      "version": "v0.2.2",
+      "kind": "document",
+      "lines": 85,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.2/HIST-0007-customerservice-v0-2-2/spec.md",
+        "docs/changes/archive/v0.2.2/HIST-0007-customerservice-v0-2-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.3-admin-config-console-review.md",
+      "sha256": "0986138b99f4e138043e64b8fa06a2d5af1c6415509f012388cd334f07c29da6",
+      "title": "CustomerService v0.2.3 管理配置页评审导航页",
+      "version": "v0.2.3",
+      "kind": "document",
+      "lines": 110,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.3/HIST-0008-customerservice-v0-2-3/spec.md",
+        "docs/changes/archive/v0.2.3/HIST-0008-customerservice-v0-2-3/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.5-llm-provider-abstraction-requirements.md",
+      "sha256": "e707cb4ba51d394ffb870c358550044cc4204ffbfe7c675442498106cafbb000",
+      "title": "CustomerService v0.2.5 LLM Provider 抽象层需求综述",
+      "version": "v0.2.5",
+      "kind": "document",
+      "lines": 210,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 35
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.5/README.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.6-litellm-embedded-requirements.md",
+      "sha256": "f5cd947079b39cd7ec027fb3ba6cabb70dfa113aab0c04dbf77c75a2f71ae9f0",
+      "title": "CustomerService v0.2.6 LiteLLM Embedded 集成需求综述",
+      "version": "v0.2.6",
+      "kind": "document",
+      "lines": 50,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.6/README.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.7-litellm-proxy-and-rollout-requirements.md",
+      "sha256": "6f6257001db0d7f14e9048227906dd43f107ed2097ea26eb4572b8d2b42f7a09",
+      "title": "CustomerService v0.2.7 LiteLLM Proxy 与灰度发布需求综述",
+      "version": "v0.2.7",
+      "kind": "document",
+      "lines": 52,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.7/README.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.2.8-production-optimization-requirements.md",
+      "sha256": "f40ff7ccb5a8c63d0ed19b00fd7cd818a0e42a7bb41017d4b1906cf0b19313de",
+      "title": "CustomerService v0.2.8 生产优化需求综述",
+      "version": "v0.2.8",
+      "kind": "document",
+      "lines": 54,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.8/README.md"
+      ]
+    },
+    {
+      "source": "doc/documents/CustomerService-v0.3.0-semantic-routing-and-enhancement-requirements.md",
+      "sha256": "5f5f2405ea664d14ab5faacf087e62378f1752ffb2c84c77d994138c10cd5081",
+      "title": "CustomerService v0.3.0 语义路由与增强需求综述",
+      "version": "v0.3.0",
+      "kind": "document",
+      "lines": 54,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.3.0/README.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/learning-note-template.md",
+      "sha256": "6c178355646b5a5f35a8aec8285868e36505a192a3e823684ab15be111c28963",
+      "title": "学习记录模板",
+      "version": null,
+      "kind": "document",
+      "lines": 57,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0009-legacy-records/spec.md",
+        "docs/changes/archive/unversioned/HIST-0009-legacy-records/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/naming-and-terms.md",
+      "sha256": "3856875c6d136472dae86449ab1dda0520c558acc7fbf39637e8309ab62db59f",
+      "title": "术语与命名约定",
+      "version": null,
+      "kind": "document",
+      "lines": 93,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0010-legacy-records/spec.md",
+        "docs/changes/archive/unversioned/HIST-0010-legacy-records/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-01-project-scaffold.md",
+      "sha256": "9edd1ac8f9e54bdbdf479e957ce1493c031f6dd9941785cc5f83c9f6b94469fc",
+      "title": "阶段 1 学习记录：项目脚手架",
+      "version": null,
+      "kind": "document",
+      "lines": 156,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0011-1/spec.md",
+        "docs/changes/archive/unversioned/HIST-0011-1/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-02-config-system.md",
+      "sha256": "8955b47a31a26b9eced2c079083fe28ed7e388d067cbba7105b83ecea90840f4",
+      "title": "阶段 2 学习记录：配置系统",
+      "version": null,
+      "kind": "document",
+      "lines": 152,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0012-2/spec.md",
+        "docs/changes/archive/unversioned/HIST-0012-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-03-llm-factory.md",
+      "sha256": "83bdb29aaa2664cc1ef3936e3be5e70b1b1b9c5e542545a2cf4cd5f59e1ef2f6",
+      "title": "阶段 3 学习记录：多模型工厂",
+      "version": null,
+      "kind": "document",
+      "lines": 139,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0013-3/spec.md",
+        "docs/changes/archive/unversioned/HIST-0013-3/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-04-security-redaction.md",
+      "sha256": "6b4765ae831a33641c8e6e89fc253dec85c1c70ece2180f186e060ab68746fa6",
+      "title": "阶段 4 学习记录：安全与脱敏",
+      "version": null,
+      "kind": "document",
+      "lines": 155,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0014-4/spec.md",
+        "docs/changes/archive/unversioned/HIST-0014-4/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-05-local-knowledge.md",
+      "sha256": "908e842475288c4e1313bf9306ed92760ba2a874890f939fb4b97cfbb29b07a6",
+      "title": "阶段 5 学习记录：本地知识库",
+      "version": null,
+      "kind": "document",
+      "lines": 143,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0015-5/spec.md",
+        "docs/changes/archive/unversioned/HIST-0015-5/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-06-host-knowledge-adapter.md",
+      "sha256": "9c2c639132149be1ae477f39917e39cf7e245c303feb6f495b42849a5379346b",
+      "title": "阶段 6 学习记录：宿主站知识库 Adapter",
+      "version": null,
+      "kind": "document",
+      "lines": 165,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0016-6-adapter/spec.md",
+        "docs/changes/archive/unversioned/HIST-0016-6-adapter/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-07-reply-templates.md",
+      "sha256": "7b6ff0ec2c4b85819ecc3784209a6d735833f09c0de603761065dd7a98fbe05f",
+      "title": "阶段 7 学习记录：回复模板系统",
+      "version": null,
+      "kind": "document",
+      "lines": 158,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0017-7/spec.md",
+        "docs/changes/archive/unversioned/HIST-0017-7/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-08-low-token-rules.md",
+      "sha256": "2c8d3673bbe2f55a3e504b015d8972ac6accf39fa07c2bf1f4f41bc463388649",
+      "title": "阶段 8 学习记录：低 token 规则引擎",
+      "version": null,
+      "kind": "document",
+      "lines": 140,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0018-8-token/spec.md",
+        "docs/changes/archive/unversioned/HIST-0018-8-token/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-09-chat-api.md",
+      "sha256": "b419aa8df37cf2826b667cf7ad47290256c0896e6b5d4c3f023d7809ccbc22bd",
+      "title": "阶段 9 学习记录：Chat API",
+      "version": null,
+      "kind": "document",
+      "lines": 140,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0019-9-chat-api/spec.md",
+        "docs/changes/archive/unversioned/HIST-0019-9-chat-api/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-10-solosales-integration.md",
+      "sha256": "b2354f3a4e8c835d5fb28648be41cb21ddd4314597664f8273dfd8073efc2d62",
+      "title": "阶段 10 学习记录：SoloSales 集成",
+      "version": null,
+      "kind": "document",
+      "lines": 121,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0020-10-solosales/spec.md",
+        "docs/changes/archive/unversioned/HIST-0020-10-solosales/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-11-docker-packaging.md",
+      "sha256": "9752817a71ae514390e6fe87c6a3fc98c09c8d3d550978db9e24b4f70986b5fa",
+      "title": "阶段 11 学习记录：Docker 打包",
+      "version": null,
+      "kind": "document",
+      "lines": 107,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0021-11-docker/spec.md",
+        "docs/changes/archive/unversioned/HIST-0021-11-docker/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-12-test-acceptance.md",
+      "sha256": "571c423a8567bec8650fe736f421043572e34dcd2a1d7c6bb0ee73f329d8196e",
+      "title": "阶段 12 学习记录：测试验收与质量门禁",
+      "version": null,
+      "kind": "document",
+      "lines": 120,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0022-12/spec.md",
+        "docs/changes/archive/unversioned/HIST-0022-12/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-13-gap-explanation.md",
+      "sha256": "aa704d192fae1c870b3f913509b2722b52e70580169f7b8f986638b9d5541901",
+      "title": "阶段 13 学习记录：编号缺口说明",
+      "version": null,
+      "kind": "plan",
+      "lines": 51,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0023-13/spec.md",
+        "docs/changes/archive/unversioned/HIST-0023-13/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-14-high-concurrency-architecture.md",
+      "sha256": "961e40827e2c5810b094bd81430ad695a5c35e977f651e45c28664df59a91d39",
+      "title": "阶段 14 学习记录：高并发架构总览",
+      "version": null,
+      "kind": "document",
+      "lines": 128,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0024-14/spec.md",
+        "docs/changes/archive/unversioned/HIST-0024-14/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-15-real-redis-integration.md",
+      "sha256": "babaa4d8b93369bffed9359827b23b1935d21f3bfcdd077a5e60cd5c17e01ed1",
+      "title": "阶段 15 学习记录：真实 Redis 集成测试",
+      "version": null,
+      "kind": "document",
+      "lines": 83,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0025-15-redis/spec.md",
+        "docs/changes/archive/unversioned/HIST-0025-15-redis/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-16-api-authentication.md",
+      "sha256": "0d6f1307f981fdc4cc1174402a7b39b64cfa88c85724f51dcf288809b7772578",
+      "title": "阶段 16 学习记录：API 认证基线",
+      "version": null,
+      "kind": "document",
+      "lines": 104,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0026-16-api/spec.md",
+        "docs/changes/archive/unversioned/HIST-0026-16-api/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-17-security-context.md",
+      "sha256": "2153fed62d7aeffae92613d4bd27f3a1849ee136ca59d82fbd41ec5dbb827821",
+      "title": "阶段 17 学习记录：SecurityContext 与多租户边界",
+      "version": null,
+      "kind": "document",
+      "lines": 98,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0027-17-securitycontext/spec.md",
+        "docs/changes/archive/unversioned/HIST-0027-17-securitycontext/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-18-idempotency-key-hash.md",
+      "sha256": "678071ba5efb5e4d84297be2a9eab8bab83d395c3c342b6e285c85b7d1753dc5",
+      "title": "阶段 18 学习记录：Redis 幂等键安全化",
+      "version": null,
+      "kind": "document",
+      "lines": 81,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0028-18-redis/spec.md",
+        "docs/changes/archive/unversioned/HIST-0028-18-redis/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-19-redis-atomicity.md",
+      "sha256": "c6d784ed80aea89ce64d42e601e6e4f14fb9dbfbc13eb11bc356806cccf045ad",
+      "title": "阶段 19 学习记录：Redis 队列原子性",
+      "version": null,
+      "kind": "document",
+      "lines": 80,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0029-19-redis/spec.md",
+        "docs/changes/archive/unversioned/HIST-0029-19-redis/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-20-health-checks.md",
+      "sha256": "3169a7a486710198120d9429f1e6b99e804398e9d604d674a9134e6eda2e30ce",
+      "title": "阶段 20 学习记录：实时健康检查",
+      "version": null,
+      "kind": "document",
+      "lines": 66,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0030-20/spec.md",
+        "docs/changes/archive/unversioned/HIST-0030-20/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-21-worker-reliable-consumption.md",
+      "sha256": "1c0ce4ffe3922596b1cbcfe51b05e67694b76da39635deacace263b740d151d4",
+      "title": "阶段 21 学习记录：Worker 可靠消费",
+      "version": null,
+      "kind": "document",
+      "lines": 73,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0031-21-worker/spec.md",
+        "docs/changes/archive/unversioned/HIST-0031-21-worker/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-22-request-lifecycle.md",
+      "sha256": "cd9918c78313ee93e80c7e7a52a74263db30039810cced1241f50fbcf4103d29",
+      "title": "阶段 22 学习记录：请求生命周期总览",
+      "version": null,
+      "kind": "document",
+      "lines": 218,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0032-22/spec.md",
+        "docs/changes/archive/unversioned/HIST-0032-22/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-23-redis-key-and-state-machine.md",
+      "sha256": "bff12b9f5afd38f60c148205c54d2f9d10f27b44e10861c1fe45d39c14f3cd3e",
+      "title": "阶段 23 学习记录：Redis Key 与状态机",
+      "version": null,
+      "kind": "document",
+      "lines": 244,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0033-23-redis-key/spec.md",
+        "docs/changes/archive/unversioned/HIST-0033-23-redis-key/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-24-test-map.md",
+      "sha256": "1461dd111e4ddbbfc7b58d1d13b7d68b5a83f5ac35b90c2778aa07f205dfeae4",
+      "title": "阶段 24 学习记录：测试地图",
+      "version": null,
+      "kind": "document",
+      "lines": 210,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0034-24/spec.md",
+        "docs/changes/archive/unversioned/HIST-0034-24/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-25-admin-config-and-chat-console.md",
+      "sha256": "24f95a2ab41e5993dbaf3bb46a720c4549e35feee91640522f4e8c2650528d5e",
+      "title": "阶段 25：管理配置页与问答测试台",
+      "version": null,
+      "kind": "document",
+      "lines": 367,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0035-25/spec.md",
+        "docs/changes/archive/unversioned/HIST-0035-25/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-26-framework-hardening-redis-atomic-limiter.md",
+      "sha256": "5d0b34595830c749b30f53a2ee9cd9e3df4cd8428a00a992f5070cfc01c65845",
+      "title": "阶段 26：v0.2.4 Redis LLM 原子限流与 processing 恢复",
+      "version": "v0.2.4",
+      "kind": "document",
+      "lines": 142,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.4/HIST-0036-26-v0-2-4-redis-llm-processing/spec.md",
+        "docs/changes/archive/v0.2.4/HIST-0036-26-v0-2-4-redis-llm-processing/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-27-hmac-anti-replay-and-tenant-binding.md",
+      "sha256": "901f62d1c06bf7575907a0cba62761bd0cc50941bead8820917e95483cbba52f",
+      "title": "阶段 27：HMAC 防重放与 tenant 绑定增强",
+      "version": null,
+      "kind": "document",
+      "lines": 108,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0037-27-hmac-tenant/spec.md",
+        "docs/changes/archive/unversioned/HIST-0037-27-hmac-tenant/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-28-request-rate-limit.md",
+      "sha256": "f2c662737c1f96b844096a87c0c640afc28583cad9fea3fdd7bfb69197205533",
+      "title": "Phase 28：请求级限流",
+      "version": null,
+      "kind": "document",
+      "lines": 165,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0038-phase-28/spec.md",
+        "docs/changes/archive/unversioned/HIST-0038-phase-28/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-29-prometheus-metrics.md",
+      "sha256": "726506f4c5fd05827424811cbaa2ab2e960df85660f8d8bca4d7c8ad6936d1ac",
+      "title": "Phase 29：Prometheus 指标接入",
+      "version": null,
+      "kind": "document",
+      "lines": 146,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0039-phase-29-prometheus/spec.md",
+        "docs/changes/archive/unversioned/HIST-0039-phase-29-prometheus/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-30-trace-context.md",
+      "sha256": "4bf5d645889b1a19f054b55c27921c59307cadd2531448ae0000b1d119137548",
+      "title": "Phase 30：Trace 上下文与 OpenTelemetry 预留",
+      "version": null,
+      "kind": "document",
+      "lines": 136,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0040-phase-30-trace-opentelemetry/spec.md",
+        "docs/changes/archive/unversioned/HIST-0040-phase-30-trace-opentelemetry/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-31-llm-tracing-langfuse-boundary.md",
+      "sha256": "e97555d5ac64a3b8a02131e9cb9ab226218e4b3e219cd64291e16717ad41ea2d",
+      "title": "Phase 31：LLM Tracing 与 Langfuse 预留边界",
+      "version": null,
+      "kind": "document",
+      "lines": 148,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0041-phase-31-llm-tracing-langfuse/spec.md",
+        "docs/changes/archive/unversioned/HIST-0041-phase-31-llm-tracing-langfuse/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-32-agent-pipeline-langgraph-boundary.md",
+      "sha256": "dffac38e2c1a037fe8c5d2dc29af49764c8bea94fb4d7be0adc60546c85b0806",
+      "title": "Phase 32：CustomerAgent 显式 Pipeline 与 LangGraph 预留边界",
+      "version": null,
+      "kind": "document",
+      "lines": 117,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0042-phase-32-customeragent-pipeline-langgraph/spec.md",
+        "docs/changes/archive/unversioned/HIST-0042-phase-32-customeragent-pipeline-langgraph/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-33-config-lock-and-audit.md",
+      "sha256": "75ccc6e1907fc94d69a954513b29831c543d239f090b2b6a687f1a26fbc3c2d5",
+      "title": "Phase 33：配置写锁与审计增强",
+      "version": null,
+      "kind": "document",
+      "lines": 132,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0043-phase-33/spec.md",
+        "docs/changes/archive/unversioned/HIST-0043-phase-33/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-34-queue-port-rq-placeholder.md",
+      "sha256": "a18c5dbba92c35e356731261392567911726dd8db1737a4dd38424befcac8fc9",
+      "title": "Phase 34：队列 Port 与 RQ 适配预留",
+      "version": null,
+      "kind": "document",
+      "lines": 105,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0044-phase-34-port-rq/spec.md",
+        "docs/changes/archive/unversioned/HIST-0044-phase-34-port-rq/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-35-langgraph-future-contracts.md",
+      "sha256": "55fde0b0e0981973764c3387911768342ef775325aa7422a43280569bb78169e",
+      "title": "Phase 35：LangGraph 未来演进接口",
+      "version": null,
+      "kind": "document",
+      "lines": 87,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0045-phase-35-langgraph/spec.md",
+        "docs/changes/archive/unversioned/HIST-0045-phase-35-langgraph/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/phase-36-rag-retrieval-adapter.md",
+      "sha256": "d09e16d480035ea60e8bdc326a8f4060263dd7b220bf88bc546c5876bb0ffc42",
+      "title": "Phase 36：RAG Retrieval Adapter 预留",
+      "version": null,
+      "kind": "document",
+      "lines": 88,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0046-phase-36-rag-retrieval-adapter/spec.md",
+        "docs/changes/archive/unversioned/HIST-0046-phase-36-rag-retrieval-adapter/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/documents/learning-notes/README.md",
+      "sha256": "2d2364e09c47e8378f96fc09796685a57bda0d93811027251f102cb6e98ae07d",
+      "title": "README",
+      "version": null,
+      "kind": "document",
+      "lines": 83,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/unversioned/HIST-0047-readme/spec.md",
+        "docs/changes/archive/unversioned/HIST-0047-readme/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.1.0-plan.md",
+      "sha256": "32826c0cf8c5550a1b381e27fd24d010af11e3a003437194ed415e40906b90db",
+      "title": "CustomerService v0.1.0 开发计划",
+      "version": "v0.1.0",
+      "kind": "plan",
+      "lines": 543,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 149
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0048-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0048-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.0-high-concurrency-plan.md",
+      "sha256": "64c448cd9fd170962ee9c878ad51a39056ad22f9209750df2aa1b436a9a84c20",
+      "title": "CustomerService v0.2.0 高并发开发计划",
+      "version": "v0.2.0",
+      "kind": "plan",
+      "lines": 68,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.0/HIST-0049-customerservice-v0-2-0/spec.md",
+        "docs/changes/archive/v0.2.0/HIST-0049-customerservice-v0-2-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.2-documentation-remediation-plan.md",
+      "sha256": "e00d645b219d8dab7f40991cdba3bde1a366380fe376cc6e1754d11d6595fe23",
+      "title": "CustomerService v0.2.2 文档整改计划",
+      "version": "v0.2.2",
+      "kind": "plan",
+      "lines": 218,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.2/HIST-0050-customerservice-v0-2-2/spec.md",
+        "docs/changes/archive/v0.2.2/HIST-0050-customerservice-v0-2-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.2-engineering-hardening-plan.md",
+      "sha256": "9ec5ba3e71357df9d36701186f8c31e8c0ace24fc3f474e6c22023c40dc2fa5f",
+      "title": "CustomerService v0.2.2 工程加固开发计划",
+      "version": "v0.2.2",
+      "kind": "plan",
+      "lines": 183,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.2/HIST-0051-customerservice-v0-2-2/spec.md",
+        "docs/changes/archive/v0.2.2/HIST-0051-customerservice-v0-2-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.3-admin-config-console-plan.md",
+      "sha256": "3990550a49bd97fc9bee68184c6bcebb736589b5d21a15c72bfb762b54576b89",
+      "title": "CustomerService v0.2.3 管理配置页与工程加固开发计划",
+      "version": "v0.2.3",
+      "kind": "plan",
+      "lines": 133,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.3/HIST-0052-customerservice-v0-2-3/spec.md",
+        "docs/changes/archive/v0.2.3/HIST-0052-customerservice-v0-2-3/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.5-llm-provider-abstraction-plan.md",
+      "sha256": "f145890a0ae79a894055df1d4bd54cb217f7c07629ad85cf5b24e946b8ddd760",
+      "title": "CustomerService v0.2.5 LLM Provider 抽象层开发计划",
+      "version": "v0.2.5",
+      "kind": "plan",
+      "lines": 221,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 18
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.5/README.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.6-litellm-embedded-plan.md",
+      "sha256": "f96296f8d54eecaea059cee2e717dd181ebb8481d46b7971492a6c4656b2cd81",
+      "title": "CustomerService v0.2.6 LiteLLM Embedded 集成开发计划",
+      "version": "v0.2.6",
+      "kind": "plan",
+      "lines": 59,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 4
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.6/README.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.7-litellm-proxy-and-rollout-plan.md",
+      "sha256": "f7d7b2057d4271d481193ed2b347fef74ba47e8db1b65654c3ac35d275216d9f",
+      "title": "CustomerService v0.2.7 LiteLLM Proxy 与灰度发布开发计划",
+      "version": "v0.2.7",
+      "kind": "plan",
+      "lines": 54,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 4
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.7/README.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.2.8-production-optimization-plan.md",
+      "sha256": "1d2f2d34c69dcfa1bda19dc7970b52f86bbb9f0b774671a213311a0e0c2ba680",
+      "title": "CustomerService v0.2.8 生产优化开发计划",
+      "version": "v0.2.8",
+      "kind": "plan",
+      "lines": 37,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 8
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.8/README.md"
+      ]
+    },
+    {
+      "source": "doc/plans/CustomerService-v0.3.0-semantic-routing-and-enhancement-plan.md",
+      "sha256": "2d2dcf1c98daf444cc2c6b668f2dd9fd6fcf8630015a7967676b15e874394da9",
+      "title": "CustomerService v0.3.0 语义路由与增强开发计划",
+      "version": "v0.3.0",
+      "kind": "plan",
+      "lines": 49,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 4
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.3.0/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.1.0-init/checklist.md",
+      "sha256": "287d3a25bc7c8c991b4969c8deded824eb427a2056e66650c15be8f22b1f8875",
+      "title": "checklist",
+      "version": "v0.1.0",
+      "kind": "checklist",
+      "lines": 94,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 72
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0053-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0053-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.1.0-init/spec.md",
+      "sha256": "2c98e3a94843991e8659b5cf93139dd7fc6e1f80d9382b823e6936d04a0b14fe",
+      "title": "CustomerService v0.1.0 规格说明",
+      "version": "v0.1.0",
+      "kind": "spec",
+      "lines": 524,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0053-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0053-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.1.0-init/tasks.md",
+      "sha256": "188d0518dd4131a10ba3798671200987c7f17b041cae824b8c7f7d218d4bb2d2",
+      "title": "CustomerService v0.1.0 任务计划",
+      "version": "v0.1.0",
+      "kind": "tasks",
+      "lines": 269,
+      "checkboxes": {
+        "complete": 58,
+        "incomplete": 2
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.1.0/HIST-0053-customerservice-v0-1-0/spec.md",
+        "docs/changes/archive/v0.1.0/HIST-0053-customerservice-v0-1-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.0-high-concurrency/checklist.md",
+      "sha256": "8d3f47d01b442674b1a5b253d66d226d1c29675342f41556e1cb7970d752b474",
+      "title": "CustomerService v0.2.0 高并发检查清单",
+      "version": "v0.2.0",
+      "kind": "checklist",
+      "lines": 53,
+      "checkboxes": {
+        "complete": 31,
+        "incomplete": 3
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.0/HIST-0054-customerservice-v0-2-0/spec.md",
+        "docs/changes/archive/v0.2.0/HIST-0054-customerservice-v0-2-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.0-high-concurrency/spec.md",
+      "sha256": "740a7641d2f756bd3a4d4dec6c192cb41ea73eac363d600ea80a99d8cfcaeb09",
+      "title": "CustomerService v0.2.0 高并发规格说明",
+      "version": "v0.2.0",
+      "kind": "spec",
+      "lines": 91,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.0/HIST-0054-customerservice-v0-2-0/spec.md",
+        "docs/changes/archive/v0.2.0/HIST-0054-customerservice-v0-2-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.0-high-concurrency/tasks.md",
+      "sha256": "866a787cbea9b52fab1a36fca4497bba373a50ac810d2e990e9c1d04f75912ea",
+      "title": "CustomerService v0.2.0 高并发任务计划与完成状态",
+      "version": "v0.2.0",
+      "kind": "tasks",
+      "lines": 57,
+      "checkboxes": {
+        "complete": 30,
+        "incomplete": 3
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.0/HIST-0054-customerservice-v0-2-0/spec.md",
+        "docs/changes/archive/v0.2.0/HIST-0054-customerservice-v0-2-0/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.2-engineering-hardening/checklist.md",
+      "sha256": "b91998cbd310ec7140efa2bf255be8d69d7c7d6888dd6566e2f19336afc03690",
+      "title": "CustomerService v0.2.2 工程加固检查清单",
+      "version": "v0.2.2",
+      "kind": "checklist",
+      "lines": 66,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 34
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.2/HIST-0055-customerservice-v0-2-2/spec.md",
+        "docs/changes/archive/v0.2.2/HIST-0055-customerservice-v0-2-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.2-engineering-hardening/spec.md",
+      "sha256": "d925298bc6ccf1d200f2c97de4b7f843d4196754be8c3f45bd4713059e1cea60",
+      "title": "CustomerService v0.2.2 工程加固规格说明",
+      "version": "v0.2.2",
+      "kind": "spec",
+      "lines": 188,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.2/HIST-0055-customerservice-v0-2-2/spec.md",
+        "docs/changes/archive/v0.2.2/HIST-0055-customerservice-v0-2-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.2-engineering-hardening/tasks.md",
+      "sha256": "3f898fe34041d909ce843269c34da1d58a6d4827448ea59c984bc68e8a6dae1e",
+      "title": "CustomerService v0.2.2 工程加固任务清单",
+      "version": "v0.2.2",
+      "kind": "tasks",
+      "lines": 210,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 88
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.2/HIST-0055-customerservice-v0-2-2/spec.md",
+        "docs/changes/archive/v0.2.2/HIST-0055-customerservice-v0-2-2/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.3-admin-config-console/checklist.md",
+      "sha256": "b7513621155c3462b6fe5819bf194b78114e5d02d5a2a027967fa2cd22e1e963",
+      "title": "CustomerService v0.2.3 管理配置页与问答测试台检查清单",
+      "version": "v0.2.3",
+      "kind": "checklist",
+      "lines": 116,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 79
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.3/HIST-0056-customerservice-v0-2-3/spec.md",
+        "docs/changes/archive/v0.2.3/HIST-0056-customerservice-v0-2-3/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.3-admin-config-console/spec.md",
+      "sha256": "8273066e81496624b5616081748892581b967de67e758e6039cc8c63131de6e5",
+      "title": "CustomerService v0.2.3 管理配置页与问答测试台规格说明",
+      "version": "v0.2.3",
+      "kind": "spec",
+      "lines": 324,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.3/HIST-0056-customerservice-v0-2-3/spec.md",
+        "docs/changes/archive/v0.2.3/HIST-0056-customerservice-v0-2-3/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.3-admin-config-console/tasks.md",
+      "sha256": "576e6272207420734abb778c974017e6120c5c8d40e7440c1f1488e7c5cdaffd",
+      "title": "CustomerService v0.2.3 管理配置页与问答测试台任务清单",
+      "version": "v0.2.3",
+      "kind": "tasks",
+      "lines": 252,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.3/HIST-0056-customerservice-v0-2-3/spec.md",
+        "docs/changes/archive/v0.2.3/HIST-0056-customerservice-v0-2-3/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.4-framework-hardening/checklist.md",
+      "sha256": "3732d3f2bc6557a6072005bd82ed1b7ee6d40a3f17253da3742886929d35e4a6",
+      "title": "CustomerService v0.2.4 Framework Hardening 检查清单",
+      "version": "v0.2.4",
+      "kind": "checklist",
+      "lines": 134,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 88
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.4/HIST-0057-customerservice-v0-2-4-framework-hardening/spec.md",
+        "docs/changes/archive/v0.2.4/HIST-0057-customerservice-v0-2-4-framework-hardening/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.4-framework-hardening/spec.md",
+      "sha256": "cb0a59bab7375d1e6498aefd2ec8152d43c0e90ff91c212d2eb9dfe9d6cd9d23",
+      "title": "CustomerService v0.2.4 Framework Hardening 规格说明",
+      "version": "v0.2.4",
+      "kind": "spec",
+      "lines": 232,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.4/HIST-0057-customerservice-v0-2-4-framework-hardening/spec.md",
+        "docs/changes/archive/v0.2.4/HIST-0057-customerservice-v0-2-4-framework-hardening/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.4-framework-hardening/tasks.md",
+      "sha256": "efd10da7625302578424534905cf1a196960f0effb27476c02179bdc3f869192",
+      "title": "CustomerService v0.2.4 Framework Hardening 任务清单",
+      "version": "v0.2.4",
+      "kind": "tasks",
+      "lines": 284,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 0
+      },
+      "disposition": "historical_only",
+      "targets": [
+        "docs/changes/archive/v0.2.4/HIST-0057-customerservice-v0-2-4-framework-hardening/spec.md",
+        "docs/changes/archive/v0.2.4/HIST-0057-customerservice-v0-2-4-framework-hardening/tasks.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.5-llm-provider-abstraction/checklist.md",
+      "sha256": "3895a6b4dd5797df542ed51e6ef497b5922925e1548c1ce1bd351b3f8b709873",
+      "title": "CustomerService v0.2.5 LLM Provider 抽象层检查清单",
+      "version": "v0.2.5",
+      "kind": "checklist",
+      "lines": 168,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 104
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.5/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.5-llm-provider-abstraction/spec.md",
+      "sha256": "4ac4bb064d78f578df69eef04682d8e5812e90852cf7a07e11ffcef5af03defd",
+      "title": "CustomerService v0.2.5 LLM Provider 抽象层规格说明",
+      "version": "v0.2.5",
+      "kind": "spec",
+      "lines": 495,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 15
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.5/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.5-llm-provider-abstraction/tasks.md",
+      "sha256": "8bf6a8de3ed767890a1a39a87f77a726909e0f69024e439aa44266b0ca0ad0dd",
+      "title": "CustomerService v0.2.5 LLM Provider 抽象层任务清单",
+      "version": "v0.2.5",
+      "kind": "tasks",
+      "lines": 350,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 152
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.5/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.6-litellm-embedded/checklist.md",
+      "sha256": "e184d27aec9d42e6e0bf2d3c0a64f1babfefde5d5991189a7cc4bd2caa14cb1c",
+      "title": "CustomerService v0.2.6 LiteLLM Embedded 集成检查清单",
+      "version": "v0.2.6",
+      "kind": "checklist",
+      "lines": 41,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 25
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.6/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.6-litellm-embedded/spec.md",
+      "sha256": "66df1284ac0f293a4297c5253d98717ce6dd843bc6478bf37069f4fe48ca060c",
+      "title": "CustomerService v0.2.6 LiteLLM Embedded 集成规格说明",
+      "version": "v0.2.6",
+      "kind": "spec",
+      "lines": 237,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 6
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.6/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.6-litellm-embedded/tasks.md",
+      "sha256": "fec576b3c796d03b5827a3891d355bb45ab48b5f70d3b157076814942f3d081b",
+      "title": "CustomerService v0.2.6 LiteLLM Embedded 集成任务清单",
+      "version": "v0.2.6",
+      "kind": "tasks",
+      "lines": 63,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 33
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.6/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.7-litellm-proxy-and-rollout/checklist.md",
+      "sha256": "ea485cd39663d00f2ede62c4ad53b5a0e5132915d64026f71605f79e997d80df",
+      "title": "CustomerService v0.2.7 LiteLLM Proxy 与灰度发布检查清单",
+      "version": "v0.2.7",
+      "kind": "checklist",
+      "lines": 46,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 30
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.7/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.7-litellm-proxy-and-rollout/spec.md",
+      "sha256": "52a11584b252b3064b788fb0dd4c71f4f3f4f895b439fc854df8e58d60545215",
+      "title": "CustomerService v0.2.7 LiteLLM Proxy 与灰度发布规格说明",
+      "version": "v0.2.7",
+      "kind": "spec",
+      "lines": 209,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 7
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.7/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.7-litellm-proxy-and-rollout/tasks.md",
+      "sha256": "c523287e6fa2bb51e7f47e5b50d3c6808a632f17c69c2fd92b3a88b4f780501d",
+      "title": "CustomerService v0.2.7 LiteLLM Proxy 与灰度发布任务清单",
+      "version": "v0.2.7",
+      "kind": "tasks",
+      "lines": 64,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 39
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.7/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.8-production-optimization/checklist.md",
+      "sha256": "56b31aadf8b8f250a99c34ce8f5ec8ecf83841cae6a69a7fb983e307f4b20294",
+      "title": "CustomerService v0.2.8 生产优化检查清单",
+      "version": "v0.2.8",
+      "kind": "checklist",
+      "lines": 40,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 24
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.8/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.8-production-optimization/spec.md",
+      "sha256": "d52fc12818a9fa136dd555bb478aa47956cf2c020c0b2817047ab9b2afd7d261",
+      "title": "CustomerService v0.2.8 生产优化规格说明",
+      "version": "v0.2.8",
+      "kind": "spec",
+      "lines": 218,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 6
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.8/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.2.8-production-optimization/tasks.md",
+      "sha256": "85cdb99710593d24c9b5ed92f83eb8b6227b4ef0e005c749cadc6ca128cb2cc4",
+      "title": "CustomerService v0.2.8 生产优化任务清单",
+      "version": "v0.2.8",
+      "kind": "tasks",
+      "lines": 50,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 28
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.2.8/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.3.0-semantic-routing-and-enhancement/checklist.md",
+      "sha256": "bc95c25548f5c2cda0d4e3a148d9e6d81011798d6eef47d6c6515319dc353e70",
+      "title": "CustomerService v0.3.0 语义路由与增强检查清单",
+      "version": "v0.3.0",
+      "kind": "checklist",
+      "lines": 52,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 34
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.3.0/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.3.0-semantic-routing-and-enhancement/spec.md",
+      "sha256": "b420ec72ed2cf20f7682c79e9796f1871f82d0a03a687c1070dc999060a32568",
+      "title": "CustomerService v0.3.0 语义路由与增强规格说明",
+      "version": "v0.3.0",
+      "kind": "spec",
+      "lines": 256,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 5
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.3.0/README.md"
+      ]
+    },
+    {
+      "source": "doc/specs/v0.3.0-semantic-routing-and-enhancement/tasks.md",
+      "sha256": "fd7ef20b25c9752fa5c6af028c97b51fed8c08ba9ab619304367a53e47ea4a51",
+      "title": "CustomerService v0.3.0 语义路由与增强任务清单",
+      "version": "v0.3.0",
+      "kind": "tasks",
+      "lines": 51,
+      "checkboxes": {
+        "complete": 0,
+        "incomplete": 32
+      },
+      "disposition": "future_planning",
+      "targets": [
+        "docs/changes/v0.3.0/README.md"
+      ]
+    }
+  ]
+}

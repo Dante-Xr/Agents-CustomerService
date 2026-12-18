@@ -27,11 +27,24 @@ class TaskQueuePort(Protocol):
         message: str,
         context: dict[str, Any],
         idempotency_key: str,
+        locale: str | None = None,
     ) -> QueueDecision:
         """将聊天请求加入队列。"""
 
     def dequeue(self) -> ChatTask | None:
         """取出一个待处理任务。"""
+
+    def reserve_direct(
+        self,
+        *,
+        tenant_id: str,
+        message: str,
+        context: dict[str, Any],
+        idempotency_key: str,
+        locale: str,
+        direct_reply: dict[str, Any],
+    ) -> QueueDecision:
+        """登记可重试的规则直答。"""
 
     def requeue_front(self, task: ChatTask) -> None:
         """将任务重新放回队首。"""
@@ -50,10 +63,23 @@ class RQTaskQueueAdapterPlaceholder:
         message: str,
         context: dict[str, Any],
         idempotency_key: str,
+        locale: str | None = None,
     ) -> QueueDecision:
         raise NotImplementedError("RQ adapter is not implemented in v0.2.4")
 
     def dequeue(self) -> ChatTask | None:
+        raise NotImplementedError("RQ adapter is not implemented in v0.2.4")
+
+    def reserve_direct(
+        self,
+        *,
+        tenant_id: str,
+        message: str,
+        context: dict[str, Any],
+        idempotency_key: str,
+        locale: str,
+        direct_reply: dict[str, Any],
+    ) -> QueueDecision:
         raise NotImplementedError("RQ adapter is not implemented in v0.2.4")
 
     def requeue_front(self, task: ChatTask) -> None:

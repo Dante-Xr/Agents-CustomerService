@@ -50,3 +50,53 @@ def test_unknown_provider_fails_fast() -> None:
     """未知 provider 应该在工厂层明确失败，而不是进入模糊导入错误。"""
     with pytest.raises(LLMProviderError, match="unsupported"):
         create_chat_model(LLMConfig(provider="unknown", model="demo"))
+
+
+def test_provider_adapter_supplies_chat_messages_and_extracts_answer(monkeypatch) -> None:
+    """真实供应商应收到聊天消息，而不是不受支持的顶层字典。"""
+    from types import SimpleNamespace
+
+    class Model:
+        def __init__(self, **kwargs):
+            pass
+
+        def invoke(self, messages):
+            assert isinstance(messages, list)
+            assert messages[0][0] == "human"
+            assert '"message": "hello"' in messages[0][1]
+            return SimpleNamespace(content="实际回复")
+
+    monkeypatch.setattr("src.customer_service.llm.factory._import_model_class", lambda _: Model)
+    model = create_chat_model(LLMConfig(provider="openai", model="test"), api_key="test")
+    assert model.invoke({"message": "hello", "context": {}}) == "实际回复"
+
+
+def test_openai_sdk_timeout_is_classified_for_worker() -> None:
+    """OpenAI SDK 超时需转换为 Worker 能识别的超时，而非普通失败。"""
+    import httpx
+    from openai import APITimeoutError
+
+    from src.customer_service.concurrency.queue import InMemoryTaskQueue
+    from src.customer_service.concurrency.task_store import InMemoryTaskStore
+    from src.customer_service.concurrency.tasks import TaskStatus
+    from src.customer_service.concurrency.worker import TaskWorker, WorkerRunResult
+    from src.customer_service.llm.base import LangChainChatAdapter
+    from src.customer_service.service.customer_agent import CustomerAgent
+
+    class TimeoutModel:
+        def invoke(self, messages):
+            raise APITimeoutError(request=httpx.Request("POST", "https://example.invalid"))
+
+    store = InMemoryTaskStore()
+    queue = InMemoryTaskQueue(store=store, max_global_queue_size=10, max_tenant_queue_size=10)
+    decision = queue.enqueue(
+        tenant_id="tenant-a", message="brand", context={}, idempotency_key="sdk-timeout"
+    )
+    model = LangChainChatAdapter(TimeoutModel(), provider="openai", model_name="test")
+    worker = TaskWorker(
+        queue=queue, store=store, agent=CustomerAgent(llm=model), result_ttl_seconds=60
+    )
+    assert worker.run_once() == WorkerRunResult.TIMEOUT
+    task = store.get_task(tenant_id="tenant-a", task_id=decision.task_id)
+    assert task.status == TaskStatus.TIMEOUT
+    assert store.get_result(tenant_id="tenant-a", task_id=decision.task_id) is None

@@ -14,4 +14,4 @@ if ([string]::IsNullOrWhiteSpace($env:CUSTOMER_SERVICE_REDIS_URL)) {
 }
 
 Write-Host "Starting CustomerService API with $env:CUSTOMER_SERVICE_CONFIG_FILE"
-python -m uvicorn src.customer_service.main:app --host 127.0.0.1 --port 8001 --reload
+python -m uvicorn src.customer_service.production:app --host 127.0.0.1 --port 8001 --reload

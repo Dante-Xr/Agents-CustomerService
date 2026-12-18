@@ -14,20 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from src.customer_service.security.redaction import redact_sensitive_text
-
-_SENSITIVE_CONTEXT_KEYS = {
-    "password",
-    "passwd",
-    "secret",
-    "token",
-    "access_token",
-    "refresh_token",
-    "api_key",
-    "phone",
-    "email",
-    "payment_card",
-}
+from src.customer_service.security.redaction import redact_sensitive_data, redact_sensitive_text
 
 
 @dataclass(frozen=True)
@@ -82,20 +69,5 @@ def build_llm_trace_event(
         intent=intent,
         latency_ms=latency_ms,
         message_preview=redact_sensitive_text(message),
-        context_preview=_redact_context(context),
+        context_preview=redact_sensitive_data(context),
     )
-
-
-def _redact_context(context: Mapping[str, Any]) -> dict[str, Any]:
-    redacted: dict[str, Any] = {}
-    for key, value in context.items():
-        normalized_key = str(key).lower()
-        if normalized_key in _SENSITIVE_CONTEXT_KEYS:
-            redacted[str(key)] = "[REDACTED]"
-        elif isinstance(value, str):
-            redacted[str(key)] = redact_sensitive_text(value)
-        elif isinstance(value, Mapping):
-            redacted[str(key)] = _redact_context(value)
-        else:
-            redacted[str(key)] = value
-    return redacted

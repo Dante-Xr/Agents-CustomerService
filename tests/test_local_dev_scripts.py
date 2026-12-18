@@ -32,7 +32,7 @@ def test_check_redis_script_checks_cli_and_ping() -> None:
 def test_start_api_uses_production_app_entry() -> None:
     content = read_text(SCRIPT_DIR / "start_api.ps1")
     command = (
-        "python -m uvicorn src.customer_service.main:app "
+        "python -m uvicorn src.customer_service.production:app "
         "--host 127.0.0.1 --port 8001 --reload"
     )
 

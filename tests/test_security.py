@@ -92,6 +92,15 @@ def test_redact_sensitive_text_masks_common_customer_data() -> None:
     assert "[API_KEY]" in redacted
 
 
+def test_credential_detection_handles_nested_values_and_opaque_references() -> None:
+    """识别常见凭据字段和令牌文本，不把普通授权引用一律当作凭据。"""
+    from src.customer_service.security.credentials import contains_credentials
+
+    assert contains_credentials({"items": [{"client-secret": "do-not-store"}]})
+    assert contains_credentials("Bearer abcdefghijklmnop")
+    assert not contains_credentials({"authorization_ref": "ref-123", "order_id": "order-1"})
+
+
 def test_validate_template_fields_rejects_denylist_fields() -> None:
     """模板引用 denylist 字段时应该发布失败。"""
     with pytest.raises(FieldPolicyError, match="api_key"):
@@ -305,3 +314,44 @@ class TestAPIAuthentication:
         response = auth_client.get("/ready")
         # ready 可能返回 200 或 503，但不应返回 401
         assert response.status_code != 401
+
+
+def test_hmac_signature_binds_method_path_query_tenant_and_nonce() -> None:
+    """生产 HMAC 签名必须不能被改写到其他请求身份。"""
+    body = b'{"tenant_id":"tenant-a"}'
+    timestamp = "1700000000"
+    signature = verify_hmac_signature.create_signature(
+        body,
+        timestamp,
+        "secret",
+        method="POST",
+        path="/v1/chat",
+        query="",
+        tenant_id="tenant-a",
+        nonce="nonce-1",
+    )
+
+    assert verify_hmac_signature(
+        body,
+        timestamp,
+        signature,
+        "secret",
+        now=1700000000,
+        max_age_seconds=300,
+        method="POST",
+        path="/v1/chat",
+        tenant_id="tenant-a",
+        nonce="nonce-1",
+    )
+    assert not verify_hmac_signature(
+        body,
+        timestamp,
+        signature,
+        "secret",
+        now=1700000000,
+        max_age_seconds=300,
+        method="GET",
+        path="/v1/tasks/task-1",
+        tenant_id="tenant-b",
+        nonce="nonce-1",
+    )

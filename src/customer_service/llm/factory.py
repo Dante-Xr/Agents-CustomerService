@@ -16,7 +16,12 @@ import os
 from collections.abc import Mapping
 
 from src.customer_service.core.config import LLMConfig
-from src.customer_service.llm.base import FakeChatModel, LLMProviderError, ProviderSpec
+from src.customer_service.llm.base import (
+    FakeChatModel,
+    LangChainChatAdapter,
+    LLMProviderError,
+    ProviderSpec,
+)
 
 DEFAULT_LLM_API_KEY_ENV = "CUSTOMER_SERVICE_LLM_API_KEY"
 
@@ -75,7 +80,7 @@ def create_chat_model(
     resolved_api_key = api_key or _read_api_key(config=config, environ=environ)
     model_class = _import_model_class(spec)
     kwargs = _build_model_kwargs(config=config, spec=spec, api_key=resolved_api_key)
-    return model_class(**kwargs)
+    return LangChainChatAdapter(model_class(**kwargs), provider=spec.provider, model_name=config.model)
 
 
 def _read_api_key(config: LLMConfig, environ: Mapping[str, str] | None) -> str:

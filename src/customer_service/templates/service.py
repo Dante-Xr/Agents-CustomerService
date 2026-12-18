@@ -37,8 +37,8 @@ class TemplateRepository(Protocol):
     def get(self, template_id: str) -> ReplyTemplate | None:
         """按 id 获取模板。"""
 
-    def list_all(self) -> list[ReplyTemplate]:
-        """列出全部模板。"""
+    def list_by_tenant(self, tenant_id: str) -> list[ReplyTemplate]:
+        """仅列出指定租户的模板。"""
 
 
 class InMemoryTemplateRepository:
@@ -56,6 +56,12 @@ class InMemoryTemplateRepository:
 
     def list_all(self) -> list[ReplyTemplate]:
         return list(self._templates.values())
+
+    def list_by_tenant(self, tenant_id: str) -> list[ReplyTemplate]:
+        """限定租户，保持内存仓库的插入顺序。"""
+        return [
+            template for template in self._templates.values() if template.tenant_id == tenant_id
+        ]
 
 
 class TemplateService:
@@ -153,7 +159,7 @@ class TemplateService:
         intent: str,
         template_type: TemplateType,
     ) -> ReplyTemplate | None:
-        for template in self.repository.list_all():
+        for template in self.repository.list_by_tenant(tenant_id):
             if (
                 template.tenant_id == tenant_id
                 and template.locale == locale

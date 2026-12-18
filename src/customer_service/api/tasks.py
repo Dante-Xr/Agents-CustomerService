@@ -1,4 +1,4 @@
-﻿"""
+"""
 开发日期：2026-06-02
 版本号：v0.2.2
 关联任务：v0.2.2 M2 - API 认证基线 / M3 - tenant 绑定
@@ -14,6 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from src.customer_service.api.availability import require_storage
 from src.customer_service.concurrency.task_store import InMemoryTaskStore
 from src.customer_service.concurrency.tasks import TaskResult, TaskStatus
 from src.customer_service.security.context import SecurityContext, require_auth
@@ -55,7 +56,7 @@ def build_tasks_router(*, store: InMemoryTaskStore) -> APIRouter:
         if ctx.tenant_id and ctx.tenant_id != tenant_id:
             raise HTTPException(status_code=403, detail="tenant mismatch")
 
-        task = store.get_task(tenant_id=tenant_id, task_id=task_id)
+        task = require_storage(store.get_task, tenant_id=tenant_id, task_id=task_id)
         if task is None:
             raise HTTPException(status_code=404, detail="task not found")
         return TaskResponse(
@@ -64,7 +65,12 @@ def build_tasks_router(*, store: InMemoryTaskStore) -> APIRouter:
                 tenant_id=task.tenant_id,
                 status=task.status.value,
                 error=task.error,
-                result=store.get_result(tenant_id=tenant_id, task_id=task_id),
+                # 读取状态之后任务可能完成；当前快照未成功时不能提前交付新结果。
+                result=(
+                    require_storage(store.get_result, tenant_id=tenant_id, task_id=task_id)
+                    if task.status == TaskStatus.SUCCEEDED
+                    else None
+                ),
             )
         )
 
@@ -79,11 +85,12 @@ def build_tasks_router(*, store: InMemoryTaskStore) -> APIRouter:
         if ctx.tenant_id and ctx.tenant_id != tenant_id:
             raise HTTPException(status_code=403, detail="tenant mismatch")
 
-        task = store.get_task(tenant_id=tenant_id, task_id=task_id)
+        task = require_storage(store.get_task, tenant_id=tenant_id, task_id=task_id)
         if task is None:
             raise HTTPException(status_code=404, detail="task not found")
         if task.status in {TaskStatus.QUEUED, TaskStatus.RUNNING}:
-            task = store.update_task_status(
+            task = require_storage(
+                store.update_task_status,
                 tenant_id=tenant_id,
                 task_id=task_id,
                 status=TaskStatus.CANCELLED,
@@ -96,7 +103,11 @@ def build_tasks_router(*, store: InMemoryTaskStore) -> APIRouter:
                 tenant_id=task.tenant_id,
                 status=task.status.value,
                 error=task.error,
-                result=store.get_result(tenant_id=tenant_id, task_id=task_id),
+                result=(
+                    require_storage(store.get_result, tenant_id=tenant_id, task_id=task_id)
+                    if task.status == TaskStatus.SUCCEEDED
+                    else None
+                ),
             )
         )
 

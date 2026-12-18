@@ -41,7 +41,7 @@ def test_degradation_rejects_llm_task_when_redis_is_unavailable() -> None:
     assert decision.action == DegradationAction.REJECT_SLOW_TASK
     assert decision.degraded is True
     assert decision.retry_after_seconds == 2
-    assert "??" in decision.fallback_answer
+    assert decision.fallback_answer == "系统暂时繁忙，请稍后重试或联系人工客服。"
 
 
 def test_degradation_allows_queue_when_redis_is_available() -> None:

@@ -22,6 +22,12 @@ templates:
   default_locale: zh-CN
   exact_reply_enabled: true
 
+# 多进程共享内容时设为 postgres，并先执行内容表迁移。
+content_storage:
+  backend: memory
+  url_env: CUSTOMER_SERVICE_DATABASE_URL
+  cleanup_interval_seconds: 60
+
 security:
   bearer_token_env: CUSTOMER_SERVICE_API_TOKEN
   hmac_secret_env: CUSTOMER_SERVICE_HMAC_SECRET
@@ -39,6 +45,11 @@ security:
     - payment_card
     - access_token
     - refresh_token
+  # 生产环境必须配置 tenant -> token 环境变量映射，避免共享 token 跨租户访问。
+  tenant_token_envs:
+    tenant-a: CUSTOMER_SERVICE_TENANT_A_TOKEN
+  require_tenant_token_mapping: true
+  hmac_require_nonce: true
 
 admin_ui:
   mode: standalone_admin
@@ -63,7 +74,7 @@ concurrency:
   dequeue_block_seconds: 2
 
 rate_limit:
-  enabled: false
+  enabled: true
   max_requests: 60
   window_seconds: 60
   protected_path_prefixes:
@@ -72,7 +83,7 @@ rate_limit:
     - /v1/tasks/
 
 observability:
-  prometheus_enabled: false
+  prometheus_enabled: true
   trace_enabled: false
   langfuse_enabled: false
   langfuse_public_key_env: LANGFUSE_PUBLIC_KEY

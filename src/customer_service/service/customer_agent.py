@@ -5,7 +5,7 @@
 功能变化：
 1. 新增 route_rules 方法，供 API 层在入队前执行低成本规则预判。
 2. 保留 chat 同步编排行为，未注入队列时兼容 v0.1.0。
-3. LLM 超时时仍返回安全 fallback。
+3. LLM 调用失败时同步请求返回安全 fallback，队列任务保留重试语义。
 4. v0.2.4: 支持注入 LLM trace sink，记录脱敏后的 LLM 调用元数据。
 5. v0.2.4: 将主链路显式拆为 rule -> template -> knowledge -> llm -> fallback。
 """
@@ -20,6 +20,7 @@ from src.customer_service.llm.base import FakeChatModel
 from src.customer_service.rules.intents import RuleIntent, RuleResult
 from src.customer_service.rules.router import RuleRouter
 from src.customer_service.schemas.chat import AnswerMode, ChatAnswer
+from src.customer_service.security.redaction import redact_sensitive_data, redact_sensitive_text
 from src.customer_service.service.llm_tracing import LLMTraceSink, build_llm_trace_event
 
 
@@ -53,6 +54,8 @@ class CustomerAgent:
         message: str,
         context: Mapping[str, Any] | None = None,
         locale: str = "zh-CN",
+        propagate_timeout: bool = False,
+        propagate_errors: bool = False,
     ) -> ChatAnswer:
         """处理单轮客服对话。"""
         self.last_pipeline_steps = []
@@ -97,7 +100,10 @@ class CustomerAgent:
                     locale=locale,
                 )
             )
-        except TimeoutError:
+        except Exception as exc:
+            # 队列消费者需要区分超时和其他失败，以执行既定重试策略。
+            if propagate_errors or (propagate_timeout and isinstance(exc, TimeoutError)):
+                raise
             self.last_pipeline_steps.append("fallback")
             self._record_llm_trace(
                 tenant_id=tenant_id,
@@ -214,6 +220,7 @@ def _build_llm_input(
     return {
         "tenant_id": tenant_id,
         "locale": locale,
-        "message": message,
-        "context": dict(context),
+        # 模型边界执行脱敏；规则与模板仍使用原业务上下文。
+        "message": redact_sensitive_text(message),
+        "context": redact_sensitive_data(context),
     }

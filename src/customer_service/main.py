@@ -1,4 +1,4 @@
-﻿"""
+"""
 开发日期：2026-06-10
 版本号：v0.2.3
 关联任务：v0.2.2 M2 - API 认证基线 / v0.2.3 M1-M5 - 管理配置页
@@ -16,12 +16,17 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, Response
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Response
 from fastapi.responses import HTMLResponse
 
 from src.customer_service import SERVICE_VERSION
 from src.customer_service.api.admin_config import build_admin_config_router
 from src.customer_service.api.chat import build_chat_router
+from src.customer_service.api.delivery import build_delivery_router
 from src.customer_service.api.metrics import build_metrics_router
 from src.customer_service.api.tasks import build_tasks_router
 from src.customer_service.concurrency.degradation import DegradationPolicy
@@ -38,16 +43,19 @@ from src.customer_service.concurrency.runtime_metrics import (
     InMemoryRuntimeMetrics,
     RedisRuntimeMetrics,
 )
+from src.customer_service.content_storage import PostgresSyncIdempotency
 from src.customer_service.core.config import AppConfig, ConcurrencyConfig, RedisConfig
 from src.customer_service.observability.prometheus import (
     PrometheusMetricsMiddleware,
     PrometheusMetricsRegistry,
 )
 from src.customer_service.observability.tracing import TraceContextMiddleware
+from src.customer_service.runtime import build_customer_agent
+from src.customer_service.security.context import require_auth
 from src.customer_service.security.rate_limit import InMemoryRateLimitMiddleware
-from src.customer_service.service.customer_agent import CustomerAgent
 
 SERVICE_NAME = "customer-service-agent"
+LOGGER = logging.getLogger("customer_service.maintenance")
 
 
 def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
@@ -55,11 +63,49 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
     resolved_config = config or _default_disabled_config()
     redis_client = _build_redis_client(config=resolved_config, redis=redis)
     redis_health = redis_client.health()
+    sync_idempotency = (
+        PostgresSyncIdempotency(
+            resolved_config.content_database_url.get_secret_value(),
+            ttl_seconds=min(3600, resolved_config.concurrency.task_ttl_seconds),
+        )
+        if resolved_config.content_storage.backend == "postgres"
+        and resolved_config.content_database_url is not None
+        else None
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        """运行期间定期清理过期结果，关闭时等待清理线程退出。"""
+        stop = asyncio.Event()
+
+        async def maintain() -> None:
+            while not stop.is_set():
+                try:
+                    await asyncio.to_thread(sync_idempotency.cleanup_expired)
+                except Exception as exc:
+                    # 连接异常可能包含凭据；只记录异常类型并在下轮重试。
+                    LOGGER.warning("Expired result cleanup failed: %s", type(exc).__name__)
+                try:
+                    await asyncio.wait_for(
+                        stop.wait(),
+                        timeout=resolved_config.content_storage.cleanup_interval_seconds,
+                    )
+                except TimeoutError:
+                    pass
+
+        task = asyncio.create_task(maintain()) if sync_idempotency is not None else None
+        try:
+            yield
+        finally:
+            stop.set()
+            if task is not None:
+                await task
 
     app = FastAPI(
         title="CustomerService Agent",
         version=SERVICE_VERSION,
         description="多租户客服对话代理。",
+        lifespan=lifespan,
     )
     _mount_prometheus_metrics(app=app, config=resolved_config)
     _mount_trace_context(app=app, config=resolved_config)
@@ -69,10 +115,14 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
     app.state.service_token = resolved_config.service_token
     app.state.hmac_secret = resolved_config.hmac_secret
     app.state.admin_token = resolved_config.admin_token
+    app.state.tenant_tokens = _resolve_tenant_tokens(config=resolved_config)
+    app.state.require_tenant_token_mapping = resolved_config.security.require_tenant_token_mapping
+    app.state.hmac_require_nonce = resolved_config.security.hmac_require_nonce
+    app.state.hmac_replay_redis = redis_client.redis
 
     _mount_admin_surface(app=app, config=resolved_config)
 
-    agent = CustomerAgent()
+    agent = build_customer_agent(config=resolved_config)
     if _redis_queue_enabled(config=resolved_config, redis_client=redis_client):
         runtime_metrics = RedisRuntimeMetrics(
             redis=redis_client.redis,
@@ -94,15 +144,23 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
             max_tenant_llm_concurrency=resolved_config.concurrency.max_tenant_llm_concurrency,
             token_ttl_seconds=resolved_config.concurrency.task_ttl_seconds,
         )
-        app.include_router(build_chat_router(agent, task_queue=queue, metrics=runtime_metrics))
+        app.include_router(
+            build_chat_router(
+                agent,
+                task_queue=queue,
+                metrics=runtime_metrics,
+                redis_health_check=redis_client.health,
+                sync_idempotency=sync_idempotency,
+            )
+        )
         app.include_router(build_tasks_router(store=store))
         app.include_router(
             build_metrics_router(
                 queue=queue,
                 limiter=limiter,
                 worker_heartbeat_reader=lambda: read_worker_heartbeat(
-                        redis=redis_client.redis,
-                    ),
+                    redis=redis_client.redis,
+                ),
                 runtime_metrics=runtime_metrics,
             )
         )
@@ -114,6 +172,7 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
                 degradation_policy=DegradationPolicy(),
                 redis_health=redis_health,
                 metrics=runtime_metrics,
+                sync_idempotency=sync_idempotency,
             )
         )
         app.include_router(
@@ -124,7 +183,17 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
             )
         )
     else:
-        app.include_router(build_chat_router(agent))
+        app.include_router(build_chat_router(agent, sync_idempotency=sync_idempotency))
+
+    if sync_idempotency is not None:
+        delivery_store = (
+            RedisTaskStore(redis=redis_client.redis,
+                           task_ttl_seconds=resolved_config.concurrency.task_ttl_seconds)
+            if redis_client.redis is not None and redis_client.url is not None else None
+        )
+        app.include_router(
+            build_delivery_router(registry=sync_idempotency, task_store=delivery_store)
+        )
 
     @app.get("/health", tags=["system"])
     def health_check() -> dict:
@@ -133,7 +202,7 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
             "service": SERVICE_NAME,
             "version": SERVICE_VERSION,
             "status": "ok",
-            "redis_status": redis_health.status.value,
+            "redis_status": redis_client.health().status.value,
         }
 
     # v0.2.2: /live — 只表示进程存活，不依赖外部服务
@@ -151,7 +220,8 @@ def create_app(*, config: AppConfig | None = None, redis=None) -> FastAPI:
     def ready_check(response: Response) -> dict:
         """就绪检查（readiness）：实时检查 Redis 等关键依赖是否可用。"""
         current_health = redis_client.health()
-        ready_status = current_health.status == RedisHealthStatus.AVAILABLE
+        redis_required = resolved_config.concurrency.mode == "redis_queue"
+        ready_status = not redis_required or current_health.status == RedisHealthStatus.AVAILABLE
         worker_heartbeat = None
         if resolved_config.concurrency.mode == "redis_queue" and redis_client.redis is not None:
             heartbeat_status = read_worker_heartbeat(redis=redis_client.redis)
@@ -178,7 +248,7 @@ def _mount_prometheus_metrics(*, app: FastAPI, config: AppConfig) -> None:
     registry = PrometheusMetricsRegistry()
     app.add_middleware(PrometheusMetricsMiddleware, registry=registry)
 
-    @app.get("/metrics", include_in_schema=False)
+    @app.get("/metrics", include_in_schema=False, dependencies=[Depends(require_auth)])
     def prometheus_metrics() -> Response:
         return Response(content=registry.render(), media_type="text/plain; version=0.0.4")
 
@@ -521,11 +591,11 @@ def _build_redis_client(*, config: AppConfig, redis) -> RedisClient:
 
 
 def _redis_queue_enabled(*, config: AppConfig, redis_client: RedisClient) -> bool:
+    # 持有连接客户端即可注册队列；后续故障和恢复由请求时健康检查处理。
     return (
         config.concurrency.mode == "redis_queue"
         and redis_client.url is not None
         and redis_client.redis is not None
-        and redis_client.health().status == RedisHealthStatus.AVAILABLE
     )
 
 
@@ -537,6 +607,20 @@ def _default_disabled_config() -> AppConfig:
         hmac_secret="local-dev-secret",
         admin_token="local-dev-admin-token",
     )
+
+
+def _resolve_tenant_tokens(*, config: AppConfig) -> dict[str, str]:
+    """从配置声明的环境变量中解析每租户 service token。"""
+    import os
+
+    resolved: dict[str, str] = {}
+    for tenant_id, env_name in config.security.tenant_token_envs.items():
+        value = os.environ.get(env_name, "").strip()
+        if value:
+            resolved[tenant_id] = value
+    if config.security.require_tenant_token_mapping and not resolved:
+        raise RuntimeError("production security requires configured tenant token mappings")
+    return resolved
 
 
 class _EmptyQueueMetrics:

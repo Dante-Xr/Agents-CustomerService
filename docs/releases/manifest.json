@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-07-15",
+  "versions": [
+    {
+      "version": "v0.2.4",
+      "code_version": "0.1.0",
+      "runtime_version": "v0.2.2",
+      "git_tag": null,
+      "head": "8ad7b4d022071a4d787452f13ebda367a5ce91c0",
+      "release_status": "needs_release_verification",
+      "evidence": [
+        "src/customer_service/main.py",
+        "src/customer_service/observability/",
+        "tests/test_app_factory.py",
+        "tests/test_redis_backed_concurrency.py"
+      ],
+      "notes": "代码功能和历史文档均称 v0.2.4，但包版本及运行时版本尚未同步，且没有 Git tag。"
+    },
+    {
+      "version": "v0.2.5",
+      "code_version": null,
+      "git_tag": null,
+      "head": null,
+      "release_status": "planned",
+      "evidence": ["docs/changes/v0.2.5/README.md"]
+    },
+    {
+      "version": "v0.2.6",
+      "code_version": null,
+      "git_tag": null,
+      "head": null,
+      "release_status": "planned",
+      "evidence": ["docs/changes/v0.2.6/README.md"]
+    },
+    {
+      "version": "v0.2.7",
+      "code_version": null,
+      "git_tag": null,
+      "head": null,
+      "release_status": "planned",
+      "evidence": ["docs/changes/v0.2.7/README.md"]
+    },
+    {
+      "version": "v0.2.8",
+      "code_version": null,
+      "git_tag": null,
+      "head": null,
+      "release_status": "planned",
+      "evidence": ["docs/changes/v0.2.8/README.md"]
+    },
+    {
+      "version": "v0.3.0",
+      "code_version": null,
+      "git_tag": null,
+      "head": null,
+      "release_status": "planned",
+      "evidence": ["docs/changes/v0.3.0/README.md"]
+    }
+  ]
+}

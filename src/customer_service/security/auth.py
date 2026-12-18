@@ -28,9 +28,36 @@ def verify_bearer_token(authorization_header: str | None, expected_token: str) -
     return hmac.compare_digest(token.strip(), expected_token.strip())
 
 
-def create_hmac_signature(body: bytes, timestamp: str, secret: str) -> str:
-    """为请求体和时间戳生成 HMAC-SHA256 签名。"""
-    payload = timestamp.encode("utf-8") + b"." + body
+def create_hmac_signature(
+    body: bytes,
+    timestamp: str,
+    secret: str,
+    *,
+    method: str | None = None,
+    path: str | None = None,
+    query: str = "",
+    tenant_id: str = "",
+    nonce: str | None = None,
+) -> str:
+    """生成 HMAC-SHA256 签名。
+
+    未传入 nonce 时保留旧的 ``timestamp.body`` 格式，供本地开发兼容；
+    生产模式应传入 method/path/tenant/nonce 并由配置强制 nonce。
+    """
+    if nonce is None:
+        payload = timestamp.encode("utf-8") + b"." + body
+    else:
+        canonical_parts = [
+            method or "",
+            path or "",
+            query,
+            tenant_id,
+            timestamp,
+            nonce,
+            hashlib.sha256(body).hexdigest(),
+        ]
+        canonical = "\n".join(canonical_parts)
+        payload = canonical.encode("utf-8")
     return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
 
 
@@ -42,6 +69,11 @@ def verify_hmac_signature(
     *,
     now: int | None = None,
     max_age_seconds: int | None = None,
+    method: str | None = None,
+    path: str | None = None,
+    query: str = "",
+    tenant_id: str = "",
+    nonce: str | None = None,
 ) -> bool:
     """校验请求体 HMAC 签名。"""
     if not timestamp or not signature or not secret:
@@ -56,7 +88,16 @@ def verify_hmac_signature(
         if abs(current_seconds - timestamp_seconds) > max_age_seconds:
             return False
 
-    expected_signature = create_hmac_signature(body, timestamp, secret)
+    expected_signature = create_hmac_signature(
+        body,
+        timestamp,
+        secret,
+        method=method,
+        path=path,
+        query=query,
+        tenant_id=tenant_id,
+        nonce=nonce,
+    )
     return hmac.compare_digest(signature.strip(), expected_signature)
 
 

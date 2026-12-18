@@ -74,5 +74,6 @@ class InMemoryRateLimitMiddleware(BaseHTTPMiddleware):
     @staticmethod
     def _rate_key(request: Request) -> str:
         client_host = request.client.host if request.client else "unknown"
-        tenant_id = request.headers.get("X-Tenant-Id", "")
-        return f"{client_host}:{tenant_id}:{request.url.path}"
+        # 认证尚未执行时不能信任客户端自报 tenant；以来源和路由作为保守
+        # 限制键，避免通过轮换 X-Tenant-Id 绕过限流。
+        return f"{client_host}:{request.url.path}"

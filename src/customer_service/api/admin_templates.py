@@ -10,9 +10,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from src.customer_service.security.context import require_admin_auth
 from src.customer_service.security.field_policy import FieldPolicyError
 from src.customer_service.templates.models import ReplyTemplate, TemplateType
 from src.customer_service.templates.service import (
@@ -21,7 +22,11 @@ from src.customer_service.templates.service import (
     TemplateService,
 )
 
-router = APIRouter(prefix="/v1/admin/templates", tags=["admin-templates"])
+router = APIRouter(
+    prefix="/v1/admin/templates",
+    tags=["admin-templates"],
+    dependencies=[Depends(require_admin_auth)],
+)
 _service = TemplateService(
     repository=InMemoryTemplateRepository(),
     allowlist_fields={"tenant_id", "locale", "order_id", "order_status", "customer_name"},

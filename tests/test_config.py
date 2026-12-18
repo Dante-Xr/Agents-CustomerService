@@ -15,6 +15,12 @@ import pytest
 from src.customer_service.core.config import load_config
 from src.customer_service.core.errors import ConfigError
 
+
+@pytest.fixture(autouse=True)
+def isolated_project_directory(tmp_path, monkeypatch):
+    """避免开发者真实 .env 污染配置测试。"""
+    monkeypatch.chdir(tmp_path)
+
 CONFIG_TEXT = """
 service:
   name: customer-service-agent
@@ -88,6 +94,44 @@ def test_load_config_reads_llm_knowledge_template_and_security(tmp_path: Path) -
     assert config.templates.default_locale == "zh-CN"
     assert "order_id" in config.security.allowlist_fields
     assert "api_key" in config.security.denylist_fields
+
+
+def test_project_env_model_key_is_private_and_used_by_runtime(tmp_path, monkeypatch) -> None:
+    """项目密钥传给共同模型工厂，环境覆盖有效且不进入配置导出。"""
+    from src.customer_service.runtime import build_customer_agent
+    env = tmp_path / '.env'
+    env.write_text('CUSTOMER_SERVICE_API_TOKEN=test\nCUSTOMER_SERVICE_HMAC_SECRET=test\n'
+                   'CUSTOMER_SERVICE_LLM_API_KEY=local-test-key\n', encoding='utf-8')
+    config = load_config(config_file=write_config(tmp_path), env_file=env, environ={})
+    seen = {}
+    def factory(llm, **kwargs):
+        seen.update(kwargs)
+        return object()
+    monkeypatch.setattr('src.customer_service.runtime.create_chat_model', factory)
+    build_customer_agent(config=config)
+    assert seen['api_key'] == 'local-test-key'
+    assert 'local-test-key' not in repr(config)
+    assert 'llm_api_key' not in config.model_dump()
+    override = load_config(config_file=write_config(tmp_path), env_file=env,
+                           environ={'CUSTOMER_SERVICE_LLM_API_KEY': 'deployment-key'})
+    assert override.llm_api_key.get_secret_value() == 'deployment-key'
+
+
+def test_postgres_content_requires_private_database_url(tmp_path: Path) -> None:
+    """启用 PostgreSQL 时必须配置连接串，且连接串不会导出到配置。"""
+    config_file = write_config(tmp_path)
+    with config_file.open("a", encoding="utf-8") as stream:
+        stream.write("\ncontent_storage:\n  backend: postgres\n")
+    credentials = {"CUSTOMER_SERVICE_API_TOKEN": "test", "CUSTOMER_SERVICE_HMAC_SECRET": "test"}
+    with pytest.raises(ConfigError):
+        load_config(config_file=config_file, environ=credentials)
+    url = "postgresql://user:private-password@localhost/content"
+    config = load_config(
+        config_file=config_file, environ={**credentials, "CUSTOMER_SERVICE_DATABASE_URL": url}
+    )
+    assert config.content_database_url.get_secret_value() == url
+    assert "private-password" not in repr(config)
+    assert "content_database_url" not in config.model_dump()
 
 
 def test_load_config_reads_redis_and_concurrency_settings(tmp_path: Path) -> None:

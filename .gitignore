@@ -7,6 +7,9 @@ __pycache__/
 
 # Local environment
 .env
+.env.*
+!.env.example
+config.yaml
 .venv/
 venv/
 
@@ -19,3 +22,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Codex agents configuration
+.codex/

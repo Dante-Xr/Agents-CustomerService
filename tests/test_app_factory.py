@@ -1,4 +1,4 @@
-﻿"""
+"""
 开发日期：2026-06-02
 版本号：v0.2.2
 关联任务：v0.2.2 综合测试适配
@@ -10,11 +10,13 @@
 """
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from src.customer_service.concurrency.heartbeat import RedisWorkerHeartbeat
 from src.customer_service.core.config import (
     AppConfig,
     ConcurrencyConfig,
+    ContentStorageConfig,
     ObservabilityConfig,
     RateLimitConfig,
     RedisConfig,
@@ -24,6 +26,22 @@ from src.customer_service.main import create_app
 
 # v0.2.2: 测试用认证头
 AUTH_HEADERS = {"Authorization": "Bearer test-token"}
+
+
+def test_identified_requests_fail_closed_when_queue_client_is_missing() -> None:
+    """配置持久协调时，缺少 Redis 客户端不能绕过已有队列意图。"""
+    config = AppConfig(
+        redis=RedisConfig(url=None), concurrency=ConcurrencyConfig(mode="redis_queue"),
+        content_storage=ContentStorageConfig(backend="postgres"),
+        content_database_url=SecretStr("postgresql://unused/test"),
+        service_token="test-token", hmac_secret="test-secret",
+    )
+    client = TestClient(create_app(config=config))
+    body = {"tenant_id": "tenant-a", "message": "hello", "customer_id": "buyer",
+            "conversation_id": "session", "message_id": "message"}
+    assert client.post("/v1/chat", json=body, headers=AUTH_HEADERS).status_code == 503
+    assert client.post("/v1/chat", json={"tenant_id": "tenant-a", "message": "hello"},
+                       headers=AUTH_HEADERS).status_code == 200
 
 
 class FakeRedis:
@@ -142,6 +160,35 @@ def test_create_app_mounts_tasks_and_metrics_when_redis_queue_enabled() -> None:
     assert runtime_metrics["degraded_total"] == 0
 
 
+def test_tenant_scoped_token_rejects_cross_tenant_chat(monkeypatch) -> None:
+    """生产 tenant token 映射必须由服务端决定 tenant scope。"""
+    monkeypatch.setenv("TENANT_A_TOKEN", "tenant-a-token")
+    config = _redis_queue_config().model_copy(
+        update={
+            "security": SecurityConfig(
+                tenant_token_envs={"tenant-a": "TENANT_A_TOKEN"},
+                require_tenant_token_mapping=True,
+            )
+        }
+    )
+    client = TestClient(create_app(config=config, redis=FakeRedis()))
+    headers = {"Authorization": "Bearer tenant-a-token"}
+
+    allowed = client.post(
+        "/v1/chat",
+        json={"tenant_id": "tenant-a", "message": "brand story", "context": {}},
+        headers=headers,
+    )
+    rejected = client.post(
+        "/v1/chat",
+        json={"tenant_id": "tenant-b", "message": "brand story", "context": {}},
+        headers=headers,
+    )
+
+    assert allowed.status_code == 200
+    assert rejected.status_code == 403
+
+
 def test_create_app_health_reports_redis_status_when_configured() -> None:
     """配置 Redis 后 /health 应报告 Redis 状态。"""
     client = TestClient(create_app(config=_redis_queue_config(), redis=FakeRedis()))
@@ -173,7 +220,7 @@ def test_ready_and_metrics_include_worker_heartbeat_for_redis_queue() -> None:
 
 
 def test_create_app_degrades_llm_request_when_redis_is_unavailable() -> None:
-    """redis_queue 模式下 Redis 不可用时应返回 fallback，不调用 LLM。"""
+    """队列不可用时返回 503，不声称未确认的任务已经完成。"""
     client = TestClient(create_app(config=_redis_queue_config(), redis=FakeRedisDown()))
 
     response = client.post(
@@ -182,16 +229,55 @@ def test_create_app_degrades_llm_request_when_redis_is_unavailable() -> None:
         headers=AUTH_HEADERS,
     )
 
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["data"]["answer_mode"] == "fallback"
-    assert payload["data"]["llm_used"] is False
-    assert len(payload["data"]["answer"]) > 0
+    assert response.status_code == 503
+    assert response.json()["detail"] == "task service unavailable"
 
     metrics_response = client.get("/v1/metrics/concurrency", headers=AUTH_HEADERS)
     assert metrics_response.status_code == 200
     runtime_metrics = metrics_response.json()["data"]["runtime_metrics"]
-    assert runtime_metrics["degraded_total"] == 1
+    assert runtime_metrics["degraded_total"] == 0
+
+
+def test_redis_recovery_after_startup_restores_queue_without_restart() -> None:
+    """启动时 Redis 不通，恢复后 /ready、/health 和聊天队列应一致。"""
+
+    class RecoveringRedis(FakeRedis):
+        available = False
+
+        def ping(self):
+            if not self.available:
+                raise ConnectionError("offline")
+            return True
+
+    redis = RecoveringRedis()
+    client = TestClient(create_app(config=_redis_queue_config(), redis=redis))
+    body = {"tenant_id": "tenant-a", "message": "brand story", "context": {}}
+    assert client.post("/v1/chat", json=body, headers=AUTH_HEADERS).status_code == 503
+    identified_rule = {
+        **body,
+        "message": "hello",
+        "customer_id": "buyer",
+        "conversation_id": "conv",
+        "message_id": "msg",
+    }
+    assert client.post("/v1/chat", json=identified_rule, headers=AUTH_HEADERS).status_code == 503
+    assert client.get("/health").json()["redis_status"] == "unavailable"
+    assert client.get("/ready").status_code == 503
+
+    redis.available = True
+    RedisWorkerHeartbeat(redis=redis, worker_id="worker-a").beat()
+    assert client.get("/health").json()["redis_status"] == "available"
+    assert client.get("/ready").status_code == 200
+    response = client.post("/v1/chat", json=body, headers=AUTH_HEADERS)
+    assert response.status_code == 200
+    assert response.json()["data"]["answer_mode"] == "queued"
+    task_id = response.json()["data"]["task_id"]
+    assert (
+        client.get(
+            f"/v1/tasks/{task_id}", params={"tenant_id": "tenant-a"}, headers=AUTH_HEADERS
+        ).json()["data"]["status"]
+        == "queued"
+    )
 
 
 def test_create_app_keeps_rule_reply_when_redis_is_unavailable() -> None:
@@ -239,7 +325,7 @@ def test_create_app_does_not_mount_prometheus_metrics_by_default() -> None:
     """v0.2.4: Prometheus /metrics 默认关闭，避免本机开发意外暴露指标。"""
     client = TestClient(create_app(config=_redis_queue_config(), redis=FakeRedis()))
 
-    response = client.get("/metrics")
+    response = client.get("/metrics", headers={"Authorization": "Bearer test-token"})
 
     assert response.status_code == 404
 
@@ -253,7 +339,7 @@ def test_create_app_mounts_prometheus_metrics_when_enabled() -> None:
 
     assert client.get("/health").status_code == 200
     concurrency_response = client.get("/v1/metrics/concurrency", headers=AUTH_HEADERS)
-    metrics_response = client.get("/metrics")
+    metrics_response = client.get("/metrics", headers=AUTH_HEADERS)
 
     assert concurrency_response.status_code == 200
     assert metrics_response.status_code == 200

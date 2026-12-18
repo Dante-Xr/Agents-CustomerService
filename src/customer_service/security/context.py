@@ -44,6 +44,7 @@ class SecurityContext:
 _PUBLIC_API_PREFIXES = (
     "/v1/chat",
     "/v1/tasks/",
+    "/v1/delivery/",
     "/v1/metrics/concurrency",
 )
 DEFAULT_HMAC_MAX_AGE_SECONDS = 300
@@ -60,6 +61,7 @@ async def require_auth(
     x_signature: str | None = Header(default=None, alias="X-Signature"),
     x_timestamp: str | None = Header(default=None, alias="X-Timestamp"),
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_nonce: str | None = Header(default=None, alias="X-Nonce"),
 ) -> SecurityContext:
     """FastAPI dependency：校验请求认证状态并返回 SecurityContext。
 
@@ -79,16 +81,25 @@ async def require_auth(
     except (AttributeError, LookupError):
         pass
 
-    if authorization and service_token:
-        if verify_bearer_token(authorization, service_token):
-            # Bearer Token 认证成功，tenant_id 从 query 或 body 中获取
-            # 注意：这里只做认证，tenant 绑定在 M3 中由路由内部校验
+    tenant_tokens = getattr(request.app.state, "tenant_tokens", {})
+    for tenant_id, expected_token in tenant_tokens.items():
+        if authorization and verify_bearer_token(authorization, expected_token):
             return SecurityContext(
-                tenant_id=(x_tenant_id or "").strip(),
-                subject="service-account",
+                tenant_id=tenant_id,
+                subject=f"tenant-service:{tenant_id}",
                 roles=["service"],
                 auth_scheme="bearer_token",
             )
+
+    if authorization and service_token and verify_bearer_token(authorization, service_token):
+        if getattr(request.app.state, "require_tenant_token_mapping", False):
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        return SecurityContext(
+            tenant_id=(x_tenant_id or "").strip(),
+            subject="legacy-service-account",
+            roles=["service"],
+            auth_scheme="bearer_token",
+        )
 
     # 尝试 HMAC 签名认证
     if x_signature and x_timestamp:
@@ -109,16 +120,24 @@ async def require_auth(
             "hmac_max_age_seconds",
             DEFAULT_HMAC_MAX_AGE_SECONDS,
         )
+        nonce_required = getattr(request.app.state, "hmac_require_nonce", False)
+        if nonce_required and not x_nonce:
+            raise HTTPException(status_code=401, detail="Unauthorized")
         if hmac_secret and verify_hmac_signature(
             body,
             x_timestamp,
             x_signature,
             hmac_secret,
             max_age_seconds=max_age_seconds,
+            method=request.method,
+            path=request.url.path,
+            query=request.url.query,
+            tenant_id=(x_tenant_id or "").strip(),
+            nonce=x_nonce,
         ) and _accept_hmac_once(
             request=request,
             timestamp=x_timestamp,
-            signature=x_signature,
+            signature=x_nonce or x_signature,
             max_age_seconds=max_age_seconds,
         ):
             return SecurityContext(
@@ -143,7 +162,18 @@ def _accept_hmac_once(
     signature: str,
     max_age_seconds: int,
 ) -> bool:
-    """在当前进程内接受一次 HMAC 签名，重复签名视为重放。"""
+    """原子接受一次 HMAC nonce；Redis 可用时跨进程共享重放状态。"""
+    replay_key = f"hmac:replay:{timestamp}:{signature}"
+    redis = getattr(request.app.state, "hmac_replay_redis", None)
+    if redis is not None:
+        try:
+            accepted = redis.set(replay_key, "1", nx=True, ex=max_age_seconds)
+        except Exception:
+            # 生产 Redis 故障时拒绝签名请求，避免静默退化为可重放认证。
+            return False
+        return bool(accepted)
+
+    # 仅用于默认本地开发 app；生产配置应提供 Redis。
     cache = getattr(request.app.state, "hmac_replay_cache", None)
     if cache is None:
         cache = {}
@@ -154,7 +184,6 @@ def _accept_hmac_once(
     for key in expired_keys:
         cache.pop(key, None)
 
-    replay_key = f"{timestamp}:{signature}"
     if replay_key in cache:
         return False
 

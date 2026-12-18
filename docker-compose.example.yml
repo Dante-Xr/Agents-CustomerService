@@ -2,13 +2,12 @@ services:
   redis:
     image: redis:7-alpine
     container_name: customer-service-redis
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    restart: unless-stopped
     volumes:
       - customer-service-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -19,6 +18,7 @@ services:
       dockerfile: Dockerfile
     image: customer-service-agent:v0.2.0
     container_name: customer-service-api
+    restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
@@ -26,11 +26,14 @@ services:
       - "8001:8001"
     env_file:
       - .env
+    # 部署使用项目配置；密钥由 .env 注入，不打包进镜像。
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
     environment:
       CUSTOMER_SERVICE_CONFIG_FILE: /app/config.yaml
-      CUSTOMER_SERVICE_REDIS_URL: redis://redis:6379/0
+      CUSTOMER_SERVICE_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -39,6 +42,7 @@ services:
   worker:
     image: customer-service-agent:v0.2.0
     container_name: customer-service-worker
+    restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
@@ -46,9 +50,11 @@ services:
         condition: service_started
     env_file:
       - .env
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
     environment:
       CUSTOMER_SERVICE_CONFIG_FILE: /app/config.yaml
-      CUSTOMER_SERVICE_REDIS_URL: redis://redis:6379/0
+      CUSTOMER_SERVICE_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
     command: python -m src.customer_service.worker
 
 volumes:

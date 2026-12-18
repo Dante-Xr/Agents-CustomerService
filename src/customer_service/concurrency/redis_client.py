@@ -76,6 +76,6 @@ def create_redis_client(*, url: str | None, socket_timeout_seconds: int = 2) -> 
         return RedisClient(redis=None, url=url)
 
     return RedisClient(
-        redis=Redis.from_url(url, socket_timeout=socket_timeout_seconds),
+        redis=Redis.from_url(url, socket_timeout=socket_timeout_seconds, decode_responses=True),
         url=url,
     )

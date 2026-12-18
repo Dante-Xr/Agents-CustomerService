@@ -1,11 +1,11 @@
 """
-?????2026-05-31
-????v0.2.1
-?????Redis ???? - Redis-backed queue/store/limiter
-?????
-1. ?? RedisTaskStore ?????????
-2. ?? RedisTaskQueue ???????????????
-3. ?? RedisConcurrencyLimiter ???/???????
+开发日期：2026-05-31
+版本号：v0.2.1
+关联任务：Redis 队列、任务存储及并发限制
+功能变化：
+1. 验证 RedisTaskStore 的状态和结果读写。
+2. 验证 RedisTaskQueue 的重试、清理和幂等行为。
+3. 验证 RedisConcurrencyLimiter 的领取与释放。
 """
 
 from src.customer_service.concurrency.limiters import RedisConcurrencyLimiter
@@ -118,6 +118,20 @@ class AtomicLimiterRedis(FakeRedis):
         raise AssertionError("atomic acquire must not scan before writing")
 
 
+def test_redis_task_store_reads_old_result_without_metadata() -> None:
+    """升级前仅包含三个字段的结果仍可安全读取。"""
+    redis = FakeRedis()
+    redis.setex("cs:result:tenant-a:task-old", 60,
+                '{"answer":"old","llm_used":true,"answer_mode":"llm"}')
+    result = RedisTaskStore(redis=redis, task_ttl_seconds=60).get_result(
+        tenant_id="tenant-a", task_id="task-old"
+    )
+    assert result.answer == "old"
+    assert result.intent is None
+    assert result.knowledge_sources == ()
+    assert result.missing_fields == ()
+
+
 def test_redis_task_store_saves_status_and_result_with_tenant_isolation() -> None:
     """RedisTaskStore ????????????? tenant ???"""
     redis = FakeRedis()
@@ -138,6 +152,16 @@ def test_redis_task_store_saves_status_and_result_with_tenant_isolation() -> Non
     assert saved.status == TaskStatus.SUCCEEDED
     assert store.get_task(tenant_id="tenant-b", task_id=task.id) is None
     assert store.get_result(tenant_id="tenant-a", task_id=task.id).answer == "ok"
+
+
+def test_non_atomic_idempotency_mapping_expires_with_task() -> None:
+    """任务过期后幂等映射不得继续指向已不存在的任务。"""
+    redis = FakeRedis()
+    store = RedisTaskStore(redis=redis, task_ttl_seconds=20)
+    queue = RedisTaskQueue(redis=redis, store=store, max_global_queue_size=10,
+                           max_tenant_queue_size=5)
+    queue.enqueue(tenant_id="tenant-a", message="brand", context={}, idempotency_key="key")
+    assert redis.ttls[queue._idempotency_key("tenant-a", "key")] <= 20
 
 
 def test_redis_task_queue_enqueues_dequeues_and_reuses_idempotency_key() -> None:

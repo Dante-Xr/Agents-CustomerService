@@ -1,4 +1,4 @@
-﻿"""
+"""
 开发日期：2026-06-02
 版本号：v0.2.2
 关联任务：v0.2.2 综合测试适配
@@ -104,6 +104,33 @@ def test_get_task_does_not_allow_cross_tenant_lookup() -> None:
     assert response.status_code == 404
 
 
+def test_poll_does_not_expose_result_that_arrives_after_status_snapshot(monkeypatch) -> None:
+    """读取排队状态后任务刚完成时，本次不暴露结果；下次轮询返回成功。"""
+    client, queue, store, _ = _build_client()
+    decision = queue.enqueue(
+        tenant_id="tenant-a", message="brand", context={}, idempotency_key="poll-race"
+    )
+    original = store.get_task
+
+    def complete_after_read(**kwargs):
+        snapshot = original(**kwargs)
+        store.save_result(
+            **kwargs, result=TaskResult(answer="done", llm_used=True, answer_mode="llm"),
+            ttl_seconds=60,
+        )
+        return snapshot
+
+    monkeypatch.setattr(store, "get_task", complete_after_read)
+    path = f"/v1/tasks/{decision.task_id}"
+    first = client.get(path, params={"tenant_id": "tenant-a"}, headers=AUTH_HEADERS)
+    assert first.json()["data"]["status"] == "queued"
+    assert first.json()["data"]["result"] is None
+    monkeypatch.setattr(store, "get_task", original)
+    second = client.get(path, params={"tenant_id": "tenant-a"}, headers=AUTH_HEADERS)
+    assert second.json()["data"]["status"] == "succeeded"
+    assert second.json()["data"]["result"]["answer"] == "done"
+
+
 def test_cancel_unfinished_task_marks_cancelled() -> None:
     """POST /v1/tasks/{task_id}/cancel 应将未完成任务标记为 cancelled。"""
     client, queue, store, _ = _build_client()
@@ -125,6 +152,36 @@ def test_cancel_unfinished_task_marks_cancelled() -> None:
     task = store.get_task(tenant_id="tenant-a", task_id=decision.task_id)
     assert task is not None
     assert task.status == TaskStatus.CANCELLED
+
+
+def test_task_storage_failure_returns_503_without_claiming_cancel_outcome(monkeypatch) -> None:
+    """取消写入后连接断开时返回 503，重试可读回实际取消状态。"""
+    client, queue, store, _ = _build_client()
+    decision = queue.enqueue(
+        tenant_id="tenant-a", message="brand", context={}, idempotency_key="cancel-response-lost"
+    )
+    original_update = store.update_task_status
+
+    def failed_update(**kwargs):
+        original_update(**kwargs)
+        raise ConnectionError("redis-password-should-not-leak")
+
+    monkeypatch.setattr(store, "update_task_status", failed_update)
+    response = client.post(
+        f"/v1/tasks/{decision.task_id}/cancel",
+        params={"tenant_id": "tenant-a"},
+        headers=AUTH_HEADERS,
+    )
+    assert response.status_code == 503
+    assert "redis-password" not in response.text
+    monkeypatch.setattr(store, "update_task_status", original_update)
+    retry = client.post(
+        f"/v1/tasks/{decision.task_id}/cancel",
+        params={"tenant_id": "tenant-a"},
+        headers=AUTH_HEADERS,
+    )
+    assert retry.status_code == 200
+    assert retry.json()["data"]["status"] == "cancelled"
 
 
 def test_metrics_concurrency_returns_queue_and_limiter_snapshot() -> None:

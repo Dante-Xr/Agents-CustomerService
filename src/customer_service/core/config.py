@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, SecretStr
 
 from src.customer_service.core.errors import ConfigError
 
@@ -68,6 +68,9 @@ class SecurityConfig(BaseModel):
     hmac_secret_env: str = "CUSTOMER_SERVICE_HMAC_SECRET"
     allowlist_fields: list[str] = Field(default_factory=list)
     denylist_fields: list[str] = Field(default_factory=list)
+    tenant_token_envs: dict[str, str] = Field(default_factory=dict)
+    require_tenant_token_mapping: bool = False
+    hmac_require_nonce: bool = False
 
 
 AdminUIMode = Literal["standalone_admin", "headless_admin_api", "host_managed", "disabled"]
@@ -89,6 +92,14 @@ class RedisConfig(BaseModel):
     url: str | None = None
     socket_timeout_seconds: int = Field(default=2, ge=1)
     health_check_interval_seconds: int = Field(default=30, ge=1)
+
+
+class ContentStorageConfig(BaseModel):
+    """知识及模板存储方式；PostgreSQL 地址只从环境变量读取。"""
+
+    backend: Literal["memory", "postgres"] = "memory"
+    url_env: str = "CUSTOMER_SERVICE_DATABASE_URL"
+    cleanup_interval_seconds: int = Field(default=60, ge=1)
 
 
 class ConcurrencyConfig(BaseModel):
@@ -136,6 +147,7 @@ class AppConfig(BaseModel):
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     admin_ui: AdminUIConfig = Field(default_factory=AdminUIConfig)
     redis: RedisConfig = Field(default_factory=RedisConfig)
+    content_storage: ContentStorageConfig = Field(default_factory=ContentStorageConfig)
     concurrency: ConcurrencyConfig = Field(default_factory=ConcurrencyConfig)
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
@@ -144,6 +156,9 @@ class AppConfig(BaseModel):
     service_token: str
     hmac_secret: str
     admin_token: str = ""
+    # 来自合并后的 .env/进程环境；不参与配置导出、接口响应或 repr。
+    llm_api_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    content_database_url: SecretStr | None = Field(default=None, exclude=True, repr=False)
 
 
 def load_config(
@@ -164,6 +179,11 @@ def load_config(
     service_token = _require_env_value(env_values, security.bearer_token_env)
     hmac_secret = _require_env_value(env_values, security.hmac_secret_env)
     admin_token = env_values.get(admin_ui.admin_token_env, "").strip()
+    llm = LLMConfig.model_validate(raw_config.get("llm", {}))
+    content_storage = ContentStorageConfig.model_validate(raw_config.get("content_storage", {}))
+    content_database_url = env_values.get(content_storage.url_env, "").strip()
+    if content_storage.backend == "postgres" and not content_database_url:
+        raise ConfigError(f"缺少知识存储环境变量：{content_storage.url_env}")
 
     return AppConfig.model_validate(
         {
@@ -179,6 +199,8 @@ def load_config(
             "service_token": service_token,
             "hmac_secret": hmac_secret,
             "admin_token": admin_token,
+            "llm_api_key": env_values.get(llm.api_key_env) or None,
+            "content_database_url": content_database_url or None,
         }
     )
 

@@ -10,14 +10,19 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from src.customer_service.knowledge.models import KnowledgeEntry
 from src.customer_service.knowledge.repository import InMemoryKnowledgeRepository
 from src.customer_service.knowledge.service import KnowledgeNotFoundError, KnowledgeService
+from src.customer_service.security.context import require_admin_auth
 
-router = APIRouter(prefix="/v1/admin/knowledge", tags=["admin-knowledge"])
+router = APIRouter(
+    prefix="/v1/admin/knowledge",
+    tags=["admin-knowledge"],
+    dependencies=[Depends(require_admin_auth)],
+)
 _service = KnowledgeService(repository=InMemoryKnowledgeRepository())
 
 

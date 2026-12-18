@@ -25,7 +25,7 @@ def test_dockerfile_runs_customer_service_with_src_uvicorn_entry() -> None:
     assert "python:3.11-slim" in dockerfile
     assert "pip install" in dockerfile
     assert "uvicorn" in dockerfile
-    assert "src.customer_service.main:app" in dockerfile
+    assert "src.customer_service.production:app" in dockerfile
     assert "app.main:app" not in dockerfile
     assert "8001" in dockerfile
 
@@ -50,7 +50,8 @@ def test_docker_compose_example_documents_service_port_and_env() -> None:
     assert "8001:8001" in compose
     assert ".env" in compose
     assert "CUSTOMER_SERVICE_CONFIG_FILE" in compose
-    assert "CUSTOMER_SERVICE_REDIS_URL: redis://redis:6379/0" in compose
+    assert "CUSTOMER_SERVICE_REDIS_URL: redis://:${REDIS_PASSWORD" in compose
+    assert "ports:" not in compose.split("  api:", maxsplit=1)[0]
     assert "python -m src.customer_service.worker" in compose
 
 
@@ -58,7 +59,7 @@ def test_readme_contains_src_entry_and_docker_start_commands() -> None:
     """README 应使用 src 入口，并保留 Docker 启动说明。"""
     readme = read_text("README.md")
 
-    assert "python -m uvicorn src.customer_service.main:app" in readme
+    assert "python -m uvicorn src.customer_service.production:app" in readme
     assert "uvicorn app.main:app --port 8001" not in readme
     assert "docker build -t customer-service-agent" in readme
     assert "docker compose -f docker-compose.example.yml up" in readme

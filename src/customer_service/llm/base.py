@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import importlib
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,3 +43,45 @@ class FakeChatModel:
         """记录调用输入并返回固定测试回复。"""
         self.calls.append(messages)
         return self.response
+
+
+class LangChainChatAdapter:
+    """将客服结构化输入转换为 LangChain 聊天消息并提取文本。"""
+
+    def __init__(self, model: Any, *, provider: str, model_name: str) -> None:
+        self._model = model
+        self.provider = provider
+        self.model = model_name
+
+    def invoke(self, payload: dict[str, Any]) -> str:
+        """把业务数据编码进消息，避免向聊天模型传递顶层字典。"""
+        try:
+            response = self._model.invoke([("human", json.dumps(payload, ensure_ascii=False))])
+        except Exception as exc:
+            # 供应商 SDK 的超时未必继承内置 TimeoutError，统一给 Worker 分类。
+            if _is_provider_timeout(exc):
+                raise TimeoutError("model request timed out") from None
+            raise
+        content = response.content
+        if not isinstance(content, str):
+            raise LLMProviderError("model response is not text")
+        return content
+
+
+def _is_provider_timeout(exc: Exception) -> bool:
+    """识别已知 SDK 的超时异常；可选供应商未安装时不影响其他模型。"""
+    if isinstance(exc, TimeoutError):
+        return True
+    for module_name, class_name in (
+        ("openai", "APITimeoutError"),
+        ("httpx", "TimeoutException"),
+        ("google.api_core.exceptions", "DeadlineExceeded"),
+    ):
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError:
+            continue
+        exception_type = getattr(module, class_name, None)
+        if isinstance(exception_type, type) and isinstance(exc, exception_type):
+            return True
+    return False

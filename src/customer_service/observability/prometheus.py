@@ -96,9 +96,11 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
             status_code = response.status_code
             return response
         finally:
+            route = request.scope.get("route")
+            route_path = getattr(route, "path", request.url.path)
             self.registry.observe_http_request(
                 method=request.method,
-                path=request.url.path,
+                path=route_path,
                 status_code=status_code,
                 duration_seconds=time.perf_counter() - started_at,
             )
